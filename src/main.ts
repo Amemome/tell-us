@@ -1,8 +1,18 @@
 import { applyOfflineProgress, deserializeGame, serializeGame } from './sim/save';
 import { createInitialState } from './sim/state';
-import { setRefineryShare, tick } from './sim/engine';
+import { recalculateDerivedStats, setRefineryShare, tick } from './sim/engine';
+import {
+  ensureRadarNodes,
+  getActiveDroneCount,
+  getCurrentShipSpeed,
+} from './sim/radar';
+import { getTotalBuiltModules } from './sim/progression';
 import { mountHud } from './ui/hud';
-import type { SpaceViewportHandle } from './render/SpaceViewport';
+import type {
+  SpaceViewportHandle,
+  ViewportNodeSnapshot,
+  ViewportWorldSnapshot,
+} from './render/SpaceViewport';
 import './style.css';
 
 const root = document.querySelector<HTMLElement>('#app');
@@ -10,6 +20,8 @@ if (!root) throw new Error('앱 루트 요소를 찾을 수 없습니다.');
 
 const STORAGE_KEY = 'earth-two-save-v1';
 let state = createInitialState();
+ensureRadarNodes(state);
+recalculateDerivedStats(state);
 let autosaveEnabled = true;
 let startupMessage = '';
 
@@ -18,9 +30,10 @@ try {
   if (saved) {
     state = deserializeGame(saved);
     const offlineSeconds = applyOfflineProgress(state);
-    startupMessage = offlineSeconds >= 1
-      ? `오프라인 항해 ${Math.floor(offlineSeconds / 60)}분의 성과를 반영했습니다.`
-      : '저장된 항해를 이어갑니다.';
+    startupMessage =
+      offlineSeconds >= 1
+        ? `오프라인 항해 ${Math.floor(offlineSeconds / 60)}분의 성과를 반영했습니다.`
+        : '저장된 항해를 이어갑니다.';
   }
 } catch (error) {
   autosaveEnabled = false;
@@ -35,12 +48,43 @@ const persist = (): void => {
   autosaveEnabled = true;
 };
 
-const getVisibleModuleCount = (): number =>
-  Math.min(27, 2 + Math.floor(state.resources.basicStructure.toNumber()));
-
 let viewport: SpaceViewportHandle | null = null;
 let viewportVisible = true;
 let appDisposed = false;
+const buildWorldSnapshot = (): ViewportWorldSnapshot => {
+  const cosH = Math.cos(state.radar.shipHeadingRad);
+  const sinH = Math.sin(state.radar.shipHeadingRad);
+
+  const nodes: ViewportNodeSnapshot[] = state.radar.nodes.map((node) => {
+    const dx = node.x - state.radar.shipX;
+    const dy = node.y - state.radar.shipY;
+    return {
+      id: node.id,
+      kind: node.kind,
+      relForward: dx * cosH + dy * sinH,
+      relRight: -dx * sinH + dy * cosH,
+      alt: node.alt,
+      isDocked:
+        state.radar.navStatus === 'docked' && state.radar.dockedNodeId === node.id,
+    };
+  });
+
+  return {
+    navStatus: state.radar.navStatus,
+    currentSpeedU: getCurrentShipSpeed(state),
+    droneCount: getActiveDroneCount(state),
+    starnBreakRatio: state.starn.shellBroken ? 1 : state.starn.breakProgress,
+    nodes,
+  };
+};
+
+const syncViewportFromState = (): void => {
+  ensureRadarNodes(state);
+  recalculateDerivedStats(state);
+  viewport?.setModuleCount(getTotalBuiltModules(state));
+  viewport?.syncWorld(buildWorldSnapshot());
+};
+
 const disposeHud = mountHud(root, state, {
   onShareChange: (recipeId, value) => setRefineryShare(state, recipeId, value),
   onImport: (save) => {
@@ -57,6 +101,7 @@ const disposeHud = mountHud(root, state, {
     viewportVisible = visible;
     viewport?.setVisible(visible);
   },
+  onStateMutated: syncViewportFromState,
 });
 
 const viewportContainer = root.querySelector<HTMLElement>('[data-viewport]');
@@ -70,7 +115,7 @@ void import('./render/SpaceViewport')
   .then(({ mountSpaceViewport }) => {
     if (appDisposed) return;
     viewport = mountSpaceViewport(viewportContainer, viewportStatus);
-    viewport.setModuleCount(getVisibleModuleCount());
+    syncViewportFromState();
     viewport.setVisible(viewportVisible);
   })
   .catch((error: unknown) => {
@@ -85,13 +130,14 @@ if (startupMessage) {
   const status = root.querySelector<HTMLElement>('[data-save-status]');
   if (status) status.textContent = startupMessage;
 }
-
+// simulationInterval 안에서 tick 직후 뷰포트 천체 좌표를 10Hz로 동기화 (3D는 60fps 보간)
 let lastTickAt = performance.now();
 const simulationInterval = window.setInterval(() => {
   const now = performance.now();
   const elapsedSeconds = (now - lastTickAt) / 1_000;
   lastTickAt = now;
   tick(state, elapsedSeconds);
+  viewport?.syncWorld(buildWorldSnapshot());
 }, 100);
 
 const autosaveInterval = window.setInterval(() => {
@@ -110,9 +156,9 @@ const autosaveInterval = window.setInterval(() => {
 }, 10_000);
 
 const hudInterval = window.setInterval(() => {
-  const event = new Event('earth-two-hud-update');
-  window.dispatchEvent(event);
-  viewport?.setModuleCount(getVisibleModuleCount());
+  window.dispatchEvent(new Event('earth-two-hud-update'));
+  viewport?.setModuleCount(getTotalBuiltModules(state));
+  viewport?.syncWorld(buildWorldSnapshot());
 }, 200);
 
 if (import.meta.hot) {

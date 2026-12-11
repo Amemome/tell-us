@@ -1,0 +1,4360 @@
+This file is a merged representation of a subset of the codebase, containing specifically included files, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Only files matching these patterns are included: AGENTS.md, src/**/*.ts, index.html, src/style.css
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+src/
+  render/
+    celestials/
+      BlackHoleObject.ts
+      GasGiantObject.ts
+      NeutronStarObject.ts
+      shared.ts
+      StarnObject.ts
+      StarObject.ts
+    GridRenderer.ts
+    SpaceViewport.ts
+  sim/
+    archive.ts
+    engine.ts
+    exploration.ts
+    physicsTuning.ts
+    progression.ts
+    recipes.ts
+    save.ts
+    state.ts
+    structures.ts
+    techTree.ts
+  ui/
+    hud.ts
+    panels.ts
+  main.ts
+  style.css
+AGENTS.md
+index.html
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="src/render/celestials/BlackHoleObject.ts">
+import {
+  AdditiveBlending,
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  RingGeometry,
+  ShaderMaterial,
+  SphereGeometry,
+} from 'three';
+import type { Camera } from 'three';
+import { disposeGroupResources } from './shared';
+
+export class BlackHoleObject extends Group {
+  private readonly diskMaterial: ShaderMaterial;
+  private readonly lensMaterial: ShaderMaterial;
+  private readonly lensHalo: Mesh<RingGeometry, ShaderMaterial>;
+
+  constructor() {
+    super();
+
+    const horizonRadius = 0.76;
+    const diskInner = 0.82;
+    const diskOuter = 2.45;
+
+    // 1. 사건의 지평선 (빛을 완전히 삼키는 순수 검정 구체)
+    this.add(
+      new Mesh(
+        new SphereGeometry(horizonRadius, 40, 32),
+        new MeshBasicMaterial({ color: 0x000000 }),
+      ),
+    );
+
+    // 2. 수평 강착원반 (로컬 좌표 기반 동심원 난류 + 도플러 열색상)
+    this.diskMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uInner: { value: diskInner },
+        uOuter: { value: diskOuter },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vViewPosition;
+        varying vec3 vTangentView;
+        void main() {
+          vLocalPos = position;
+          // 반시계 회전 접선 벡터
+          vec3 tangent = normalize(vec3(-position.y, position.x, 0.0));
+          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          vViewPosition = viewPosition.xyz;
+          vTangentView = normalize(mat3(modelViewMatrix) * tangent);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uInner;
+        uniform float uOuter;
+        varying vec3 vLocalPos;
+        varying vec3 vViewPosition;
+        varying vec3 vTangentView;
+
+        void main() {
+          float r = length(vLocalPos.xy);
+          float t = clamp((r - uInner) / (uOuter - uInner), 0.0, 1.0);
+          float angle = atan(vLocalPos.y, vLocalPos.x);
+
+          // 케플러 차등 회전(안쪽이 더 빠르게 도는 동심원 가스 결)
+          float speed = mix(3.2, 0.9, t);
+          float spiral = angle + r * 3.5 - uTime * speed;
+
+          float ring1 = sin(r * 34.0 + sin(spiral * 2.0) * 1.4);
+          float ring2 = sin(r * 72.0 - spiral * 3.0 + uTime * 1.5);
+          float streak = 0.62 + 0.24 * ring1 + 0.14 * ring2;
+
+          // 도플러 비밍: 카메라로 다가오는 왼쪽/앞쪽 가스가 훨씬 뜨겁고 밝음
+          float doppler = dot(normalize(vTangentView), normalize(-vViewPosition));
+          float heat = clamp((1.0 - t) * 0.72 + doppler * 0.38, 0.0, 1.0);
+
+          // 흑체 복사 팔레트: 암적색 -> 호박색 오렌지 -> 백금색 크림 화이트
+          vec3 coolEdge = vec3(0.42, 0.06, 0.01);
+          vec3 midAmber = vec3(1.0, 0.44, 0.08);
+          vec3 hotCore  = vec3(1.0, 0.94, 0.82);
+
+          vec3 color = mix(coolEdge, midAmber, smoothstep(0.05, 0.55, heat));
+          color = mix(color, hotCore, smoothstep(0.55, 0.98, heat));
+
+          // 안쪽 경계와 바깥쪽 꼬리가 부드럽게 사라지도록 감쇠
+          float innerFade = smoothstep(0.0, 0.08, t);
+          float outerFade = pow(1.0 - t, 1.65);
+          float alpha = innerFade * outerFade * streak * (0.65 + max(doppler, -0.3) * 0.45);
+
+          gl_FragColor = vec4(color * (0.85 + heat * 0.85), clamp(alpha, 0.0, 0.95));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+
+    const disk = new Mesh(
+      new RingGeometry(diskInner, diskOuter, 128, 16),
+      this.diskMaterial,
+    );
+    // 원반을 수평에 가깝게 눕힘 (약 77도)
+    disk.rotation.x = 1.34;
+    disk.rotation.z = -0.18;
+    this.add(disk);
+
+    // 3. 중력 렌즈 링 (사건의 지평선 테두리에 밀착되어 위아래로 휘어 감기는 빛)
+    this.lensMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uInner: { value: horizonRadius * 0.99 },
+        uOuter: { value: horizonRadius * 1.38 },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        void main() {
+          vLocalPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uInner;
+        uniform float uOuter;
+        varying vec3 vLocalPos;
+
+        void main() {
+          float r = length(vLocalPos.xy);
+          float t = clamp((r - uInner) / (uOuter - uInner), 0.0, 1.0);
+          float angle = atan(vLocalPos.y, vLocalPos.x);
+
+          // 사건의 지평선 경계(t=0)에 강하게 밀착되고 바깥으로 지수 감쇠
+          float rimGlow = exp(-t * 7.5);
+          // 위·아래 아치(sin(angle)이 큰 쪽)가 더 두껍게 휘어 보이도록 보정
+          float archBoost = 0.55 + 0.45 * abs(sin(angle));
+          float shimmer = 0.92 + 0.08 * sin(angle * 4.0 - uTime * 2.0);
+
+          vec3 color = mix(vec3(0.95, 0.38, 0.07), vec3(1.0, 0.92, 0.78), rimGlow);
+          float alpha = rimGlow * archBoost * shimmer * 0.9;
+
+          gl_FragColor = vec4(color * 1.25, clamp(alpha, 0.0, 0.95));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+
+    this.lensHalo = new Mesh(
+      new RingGeometry(horizonRadius * 0.99, horizonRadius * 1.38, 128, 1),
+      this.lensMaterial,
+    );
+    this.add(this.lensHalo);
+  }
+
+  update(_dt: number, elapsedTime: number, camera: Camera): void {
+    this.diskMaterial.uniforms.uTime.value = elapsedTime;
+    this.lensMaterial.uniforms.uTime.value = elapsedTime;
+    // 중력 렌즈 링은 항상 카메라 정면을 향함
+    this.lensHalo.quaternion.copy(camera.quaternion);
+  }
+
+  dispose(): void {
+    disposeGroupResources(this);
+  }
+}
+</file>
+
+<file path="src/render/celestials/GasGiantObject.ts">
+import {
+  AdditiveBlending,
+  BackSide,
+  Color,
+  DoubleSide,
+  Group,
+  IcosahedronGeometry,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  RingGeometry,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector3,
+} from 'three';
+import type { Camera } from 'three';
+import { disposeGroupResources } from './shared';
+
+const ASTEROID_COUNT = 320;
+const STAR_LIGHT_DIR = new Vector3(1.15, 0.42, 0.82).normalize();
+
+export class GasGiantObject extends Group {
+  private readonly tiltGroup = new Group();
+  private readonly planetMesh: Mesh<SphereGeometry, ShaderMaterial>;
+  private readonly planetMaterial: ShaderMaterial;
+  private readonly atmosphereMaterial: ShaderMaterial;
+  private readonly ringMaterial: ShaderMaterial;
+  private readonly asteroidTime = { value: 0 };
+  private readonly asteroids: InstancedMesh;
+
+  constructor() {
+    super();
+
+    const planetRadius = 1.28;
+    const ringInner = 1.56;
+    const ringOuter = 2.72;
+
+    // 행성 자전축 기울기 (행성 본체, 대기, 고리, 소행성대가 동일한 적도면을 공유)
+    this.tiltGroup.rotation.set(0.16, 0, 0.24);
+    this.add(this.tiltGroup);
+
+    // 1. 가스 행성 본체 (3D 난류 구름대 + 대적점 소용돌이 + 주광원 명암)
+    this.planetMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uLightDir: { value: STAR_LIGHT_DIR },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vWorldNormal;
+        varying vec3 vViewNormal;
+        varying vec3 vViewDir;
+
+        void main() {
+          vLocalPos = position;
+          vec4 viewPos = modelViewMatrix * vec4(position, 1.0);
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vViewNormal = normalize(normalMatrix * normal);
+          vViewDir = normalize(-viewPos.xyz);
+          gl_Position = projectionMatrix * viewPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uLightDir;
+        varying vec3 vLocalPos;
+        varying vec3 vWorldNormal;
+        varying vec3 vViewNormal;
+        varying vec3 vViewDir;
+
+        float hash31(vec3 p) {
+          p = fract(p * vec3(443.897, 441.423, 437.195));
+          p += dot(p, p.yzx + 19.19);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float noise3D(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+
+          float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+          float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+          float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+          float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+          float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+          float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+          float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+          float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+
+          float nx00 = mix(n000, n100, f.x);
+          float nx10 = mix(n010, n110, f.x);
+          float nx01 = mix(n001, n101, f.x);
+          float nx11 = mix(n011, n111, f.x);
+
+          return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+        }
+
+        float fbm(vec3 p) {
+          float sum = 0.0;
+          float amp = 0.5;
+          for (int i = 0; i < 4; i++) {
+            sum += amp * noise3D(p);
+            p = p * 2.05 + vec3(0.17, -0.11, 0.23);
+            amp *= 0.5;
+          }
+          return sum;
+        }
+
+        void main() {
+          vec3 dir = normalize(vLocalPos);
+          float lat = dir.y; // -1.0 (남극) ~ +1.0 (북극)
+
+          // 위도별 제트 기류 속도 차이와 난류 소용돌이
+          float jetShear = cos(lat * 9.0) * 0.25 - uTime * 0.025;
+          vec3 flowPos = vec3(
+            dir.x * cos(jetShear) - dir.z * sin(jetShear),
+            dir.y * 2.4,
+            dir.x * sin(jetShear) + dir.z * cos(jetShear)
+          );
+
+          float turb1 = fbm(flowPos * 3.8);
+          float turb2 = fbm(flowPos * 9.5 + vec3(turb1 * 1.4));
+          float warpedLat = lat + (turb1 - 0.5) * 0.14 + (turb2 - 0.5) * 0.045;
+
+          // 대적점(거대 고기압 폭풍 소용돌이) 배치
+          vec3 stormCenter = normalize(vec3(0.76, -0.26, 0.59));
+          vec3 delta = (dir - stormCenter) * vec3(1.0, 1.85, 1.0);
+          float stormDist = length(delta);
+          float stormMask = 1.0 - smoothstep(0.06, 0.22, stormDist);
+          float stormSwirl = sin(stormDist * 58.0 - atan(delta.y, delta.x) * 2.0 + uTime * 0.4);
+
+          // 목성형 구름 띠 (밝은 크림 존 + 짙은 적갈색 벨트 + 극지방 헤이즈)
+          float majorBand = sin(warpedLat * 21.0 + turb1 * 2.2);
+          float minorBand = sin(warpedLat * 54.0 - turb2 * 3.0);
+
+          vec3 beltDark   = vec3(0.44, 0.22, 0.12);
+          vec3 beltAmber  = vec3(0.74, 0.47, 0.26);
+          vec3 zoneCream  = vec3(0.93, 0.85, 0.70);
+          vec3 polarSlate = vec3(0.56, 0.50, 0.43);
+          vec3 stormRust  = vec3(0.86, 0.34, 0.16);
+
+          vec3 cloud = mix(beltAmber, zoneCream, smoothstep(-0.25, 0.35, majorBand + minorBand * 0.22));
+          cloud = mix(cloud, beltDark, smoothstep(0.35, 0.85, -majorBand) * 0.75);
+          cloud = mix(cloud, polarSlate, smoothstep(0.62, 0.96, abs(lat)) * 0.65);
+          cloud = mix(cloud, stormRust * (0.85 + 0.15 * stormSwirl), stormMask * 0.88);
+
+          // 주광원 명암 (낮/밤 경계 터미네이터 + 황혼 산란 + 대기 림)
+          float ndotl = dot(normalize(vWorldNormal), normalize(uLightDir));
+          float dayLight = smoothstep(-0.14, 0.24, ndotl);
+          float twilight = smoothstep(-0.22, 0.02, ndotl) * (1.0 - smoothstep(0.02, 0.22, ndotl));
+          float nightSide = 0.045; // 우주 배경광에 의한 최소 어둠 깊이
+
+          float ndotv = max(dot(normalize(vViewNormal), normalize(vViewDir)), 0.0);
+          float fresnel = pow(1.0 - ndotv, 3.2);
+          vec3 atmosRim = vec3(0.88, 0.74, 0.54) * fresnel * smoothstep(-0.15, 0.35, ndotl) * 0.65;
+
+          vec3 litColor = cloud * (nightSide + dayLight * 1.05);
+          litColor += vec3(0.45, 0.22, 0.08) * twilight * 0.28;
+          litColor += atmosRim;
+
+          gl_FragColor = vec4(litColor, 1.0);
+        }
+      `,
+    });
+
+    this.planetMesh = new Mesh(
+      new SphereGeometry(planetRadius, 56, 40),
+      this.planetMaterial,
+    );
+    this.tiltGroup.add(this.planetMesh);
+
+    // 2. 상층 대기 산란 헤일로 (BackSide 역법선 내적으로 낮 쪽 테두리만 은은하게 발광)
+    this.atmosphereMaterial = new ShaderMaterial({
+      uniforms: {
+        uLightDir: { value: STAR_LIGHT_DIR },
+      },
+      vertexShader: `
+        varying vec3 vWorldNormal;
+        varying vec3 vViewNormal;
+        varying vec3 vViewDir;
+
+        void main() {
+          vec4 viewPos = modelViewMatrix * vec4(position, 1.0);
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vViewNormal = normalize(normalMatrix * normal);
+          vViewDir = normalize(-viewPos.xyz);
+          gl_Position = projectionMatrix * viewPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uLightDir;
+        varying vec3 vWorldNormal;
+        varying vec3 vViewNormal;
+        varying vec3 vViewDir;
+
+        void main() {
+          float facing = max(0.0, -dot(normalize(vViewNormal), normalize(vViewDir)));
+          float halo = pow(facing, 4.2);
+          float sunSide = smoothstep(-0.2, 0.45, dot(normalize(vWorldNormal), normalize(uLightDir)));
+
+          vec3 color = mix(vec3(0.55, 0.68, 0.85), vec3(0.96, 0.82, 0.60), sunSide);
+          float alpha = halo * (0.12 + sunSide * 0.68);
+
+          gl_FragColor = vec4(color, clamp(alpha, 0.0, 0.8));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: BackSide,
+    });
+
+    this.tiltGroup.add(
+      new Mesh(
+        new SphereGeometry(planetRadius * 1.075, 48, 32),
+        this.atmosphereMaterial,
+      ),
+    );
+
+    // 3. 다중 얼음·먼지 고리 (단일 RingGeometry 셰이더로 카시니 간극 + 행성 본그림자 투영)
+    this.ringMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uInner: { value: ringInner },
+        uOuter: { value: ringOuter },
+        uPlanetRadius: { value: planetRadius },
+        uLightDir: { value: STAR_LIGHT_DIR },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vWorldPos;
+        varying vec3 vCenterWorld;
+
+        void main() {
+          vLocalPos = position;
+          vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+          vCenterWorld = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          gl_Position = projectionMatrix * viewMatrix * vec4(vWorldPos, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uInner;
+        uniform float uOuter;
+        uniform float uPlanetRadius;
+        uniform vec3 uLightDir;
+
+        varying vec3 vLocalPos;
+        varying vec3 vWorldPos;
+        varying vec3 vCenterWorld;
+
+        void main() {
+          float r = length(vLocalPos.xy);
+          float t = clamp((r - uInner) / (uOuter - uInner), 0.0, 1.0);
+          float angle = atan(vLocalPos.y, vLocalPos.x);
+
+          // 다중 동심원 고리 밀도 패턴 (C고리 -> B고리 -> 카시니 간극 -> A고리 -> 엥케 간극)
+          float ringlets = 0.55
+            + 0.24 * sin(t * 95.0)
+            + 0.14 * sin(t * 230.0 + 1.1)
+            + 0.07 * sin(t * 510.0);
+
+          // 주요 간극(Gap) 마스크
+          float cassiniGap = 1.0 - smoothstep(0.035, 0.0, abs(t - 0.58)) * 0.92;
+          float enckeGap   = 1.0 - smoothstep(0.015, 0.0, abs(t - 0.84)) * 0.78;
+          float cRingDim   = mix(0.32, 1.0, smoothstep(0.0, 0.22, t));
+
+          float edgeFade = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.92, 1.0, t));
+          float density = clamp(ringlets * cassiniGap * enckeGap * cRingDim * edgeFade, 0.0, 1.0);
+
+          // 고리 성분별 색조 (안쪽 먼지 갈색 -> 주 고리 아이보리/베이지 -> 외곽 얼음빛)
+          vec3 dustInner = vec3(0.56, 0.46, 0.36);
+          vec3 iceMain   = vec3(0.88, 0.80, 0.68);
+          vec3 iceOuter  = vec3(0.74, 0.78, 0.84);
+
+          vec3 color = mix(dustInner, iceMain, smoothstep(0.05, 0.42, t));
+          color = mix(color, iceOuter, smoothstep(0.62, 0.95, t));
+
+          // 미세한 입자 반짝임
+          float shimmer = 0.94 + 0.06 * sin(angle * 16.0 + r * 40.0 - uTime * 0.8);
+          color *= shimmer;
+
+          // 행성 본체가 고리 위에 드리우는 원통형 그림자 계산
+          vec3 relPos = vWorldPos - vCenterWorld;
+          vec3 light = normalize(uLightDir);
+          float proj = dot(relPos, light);
+          float perpDist = length(relPos - light * proj);
+          float planetShadow = proj < 0.0
+            ? smoothstep(uPlanetRadius * 0.95, uPlanetRadius * 1.03, perpDist)
+            : 1.0;
+
+          // 그림자 속에서도 반사광으로 아주 희미하게 윤곽 유지
+          color *= mix(0.08, 1.05, planetShadow);
+
+          gl_FragColor = vec4(color, density * 0.82);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+
+    const ringMesh = new Mesh(
+      new RingGeometry(ringInner, ringOuter, 160, 4),
+      this.ringMaterial,
+    );
+    ringMesh.rotation.x = -Math.PI / 2;
+    this.tiltGroup.add(ringMesh);
+
+    // 4. 고리 평면 내부를 공전하는 미세 위성·얼음 파편 (InstancedMesh + GPU 케플러 공전)
+    const asteroidGeometry = new IcosahedronGeometry(0.026, 0);
+    const orbitData = new Float32Array(ASTEROID_COUNT * 4);
+    const asteroidMaterial = new MeshStandardMaterial({
+      color: 0xffffff,
+      metalness: 0.15,
+      roughness: 0.85,
+      flatShading: true,
+    });
+
+    asteroidMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.asteroidTime;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <common>',
+        '#include <common>\nuniform float uTime;\nattribute vec4 aOrbit;',
+      );
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float orbitAngle = aOrbit.y + uTime * aOrbit.z;
+         vec3 orbitOffset = vec3(
+           cos(orbitAngle) * aOrbit.x,
+           sin(orbitAngle * 1.3 + aOrbit.y) * 0.022,
+           sin(orbitAngle) * aOrbit.x
+         );
+         transformed = transformed * aOrbit.w + orbitOffset;`,
+      );
+    };
+
+    const asteroidTransform = new Object3D();
+    const asteroidMesh = new InstancedMesh(
+      asteroidGeometry,
+      asteroidMaterial,
+      ASTEROID_COUNT,
+    );
+
+    for (let index = 0; index < ASTEROID_COUNT; index += 1) {
+      const offset = index * 4;
+      const radius = ringInner + 0.06 + Math.random() * (ringOuter - ringInner - 0.08);
+      const phase = Math.random() * Math.PI * 2;
+      // 안쪽 궤도일수록 빠르게 공전하는 케플러 법칙 근사
+      const speed = 0.24 / Math.pow(radius, 1.35);
+      const scale = 0.45 + Math.random() * 1.15;
+      orbitData.set([radius, phase, speed, scale], offset);
+
+      asteroidTransform.position.set(0, 0, 0);
+      asteroidTransform.rotation.set(
+        Math.random() * Math.PI,
+        Math.random() * Math.PI,
+        Math.random() * Math.PI,
+      );
+      asteroidTransform.scale.set(1, 0.72 + Math.random() * 0.4, 1);
+      asteroidTransform.updateMatrix();
+      asteroidMesh.setMatrixAt(index, asteroidTransform.matrix);
+
+      const shade = 0.58 + Math.random() * 0.34;
+      asteroidMesh.setColorAt(
+        index,
+        new Color(shade, shade * 0.94, shade * 0.84),
+      );
+    }
+
+    asteroidGeometry.setAttribute(
+      'aOrbit',
+      new InstancedBufferAttribute(orbitData, 4),
+    );
+    asteroidMesh.instanceMatrix.needsUpdate = true;
+    asteroidMesh.instanceColor!.needsUpdate = true;
+    this.asteroids = asteroidMesh;
+    this.tiltGroup.add(this.asteroids);
+  }
+
+  update(_dt: number, elapsedTime: number, _camera: Camera): void {
+    this.planetMaterial.uniforms.uTime.value = elapsedTime;
+    this.ringMaterial.uniforms.uTime.value = elapsedTime;
+    this.asteroidTime.value = elapsedTime;
+
+    // 가스 행성 본체 자전 (대적점이 천천히 이동)
+    this.planetMesh.rotation.y = elapsedTime * 0.045;
+  }
+
+  dispose(): void {
+    disposeGroupResources(this);
+  }
+}
+</file>
+
+<file path="src/render/celestials/NeutronStarObject.ts">
+import {
+  AdditiveBlending,
+  BackSide,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  Group,
+  Line,
+  LineBasicMaterial,
+  Mesh,
+  Points,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector3,
+} from 'three';
+import type { Camera } from 'three';
+import { disposeGroupResources } from './shared';
+
+const JET_PARTICLE_COUNT = 160;
+
+export class NeutronStarObject extends Group {
+  private readonly spinAxis = new Group();
+  private readonly coreMaterial: ShaderMaterial;
+  private readonly haloMaterial: ShaderMaterial;
+  private readonly jetMaterial: ShaderMaterial;
+  private readonly particleMaterial: ShaderMaterial;
+
+  constructor() {
+    super();
+
+    const coreRadius = 0.34;
+
+    // 자전축을 살짝 기울여 등대 빔이 대각선으로 휩쓸리도록 배치
+    this.spinAxis.rotation.set(0.14, 0, 0.22);
+    this.add(this.spinAxis);
+
+    // 1. 초고밀도 중성자별 코어 (청백색 크러스트 + 자기극 핫스팟)
+    this.coreMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        void main() {
+          vLocalPos = position;
+          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDirection = normalize(-viewPosition.xyz);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        void main() {
+          vec3 dir = normalize(vLocalPos);
+          float ndotv = max(dot(normalize(vNormalView), normalize(vViewDirection)), 0.0);
+
+          // 미세한 표면 자기 플라즈마 일렁임
+          float ripple = 0.92 + 0.08 * sin(dir.x * 18.0 + uTime * 4.0)
+                                   * cos(dir.z * 18.0 - uTime * 3.5);
+
+          vec3 edgeBlue = vec3(0.22, 0.62, 1.0);
+          vec3 hotWhite = vec3(0.92, 0.98, 1.0);
+
+          vec3 color = mix(edgeBlue, hotWhite, pow(ndotv, 0.45)) * ripple;
+          gl_FragColor = vec4(color * 1.45, 1.0);
+        }
+      `,
+    });
+
+    this.spinAxis.add(
+      new Mesh(new SphereGeometry(coreRadius, 32, 24), this.coreMaterial),
+    );
+
+    // 2. 자기권 코로나 헤일로 (BackSide 역법선 내적으로 Bloom 없이 주변 빛 번짐 구현)
+    this.haloMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        void main() {
+          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDirection = normalize(-viewPosition.xyz);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        void main() {
+          float facing = max(0.0, -dot(normalize(vNormalView), normalize(vViewDirection)));
+          float glow = pow(facing, 3.8);
+          float pulse = 0.9 + 0.1 * sin(uTime * 6.0);
+
+          vec3 innerColor = vec3(0.75, 0.93, 1.0);
+          vec3 outerColor = vec3(0.12, 0.45, 1.0);
+          vec3 color = mix(outerColor, innerColor, clamp(glow * 1.6, 0.0, 1.0));
+
+          gl_FragColor = vec4(color * 1.2 * pulse, clamp(glow * 0.95, 0.0, 0.95));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: BackSide,
+    });
+
+    this.spinAxis.add(
+      new Mesh(new SphereGeometry(coreRadius * 2.35, 32, 24), this.haloMaterial),
+    );
+
+    // 3. 자전축 대비 약 28도 어긋난 자기축 그룹 (제트 빔 + 쌍극자 자기력선)
+    const magneticAxis = new Group();
+    magneticAxis.rotation.z = 0.48;
+    this.spinAxis.add(magneticAxis);
+
+    // 4. 상대론적 쌍극 제트 빔 (시선 내적 기반 중심축 발광 -> 360도 어느 각도에서도 입체적)
+    this.jetMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        void main() {
+          vUv = uv;
+          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDirection = normalize(-viewPosition.xyz);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        void main() {
+          // vUv.y = 0 (자기극 시작점), vUv.y = 1 (우주 공간 끝단)
+          float viewCore = abs(dot(normalize(vNormalView), normalize(vViewDirection)));
+          float spine = pow(viewCore, 1.8 + vUv.y * 1.4);
+          float sheath = pow(viewCore, 0.95);
+
+          // 자기극에서 바깥으로 뿜어져 나가는 고에너지 플라즈마 파동
+          float stream = 0.8 + 0.2 * sin(vUv.y * 22.0 - uTime * 14.0);
+          float poleFade = smoothstep(0.0, 0.06, vUv.y);
+          float tipFade = pow(1.0 - vUv.y, 1.75);
+
+          vec3 outerBlue = vec3(0.14, 0.48, 1.0);
+          vec3 coreCyan  = vec3(0.86, 0.97, 1.0);
+          vec3 color = mix(outerBlue, coreCyan, spine);
+
+          float alpha = (spine * 0.75 + sheath * 0.3) * poleFade * tipFade * stream;
+          gl_FragColor = vec4(color * (1.1 + spine * 0.6), clamp(alpha, 0.0, 0.95));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+
+    // 자기극에서 좁게 출발해 바깥으로 퍼지는 오픈 실린더형 제트
+    const jetLength = 2.75;
+    const jetGeometry = new CylinderGeometry(0.32, 0.045, jetLength, 32, 1, true);
+    const jetOffset = coreRadius * 0.82 + jetLength * 0.5;
+
+    const upperJet = new Mesh(jetGeometry, this.jetMaterial);
+    upperJet.position.y = jetOffset;
+
+    const lowerJet = new Mesh(jetGeometry, this.jetMaterial);
+    lowerJet.rotation.z = Math.PI;
+    lowerJet.position.y = -jetOffset;
+
+    magneticAxis.add(upperJet, lowerJet);
+
+    // 5. 쌍극자 자기력선 루프 (r = R * sin^2(theta) 실제 3D 자기장 곡선)
+    const loopMaterial = new LineBasicMaterial({
+      color: 0x4da6ff,
+      transparent: true,
+      opacity: 0.34,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const shells = [0.85, 1.25];
+    const azimuthCount = 6;
+
+    for (const maxRadius of shells) {
+      for (let i = 0; i < azimuthCount; i += 1) {
+        const phi = (i / azimuthCount) * Math.PI * 2;
+        const points: Vector3[] = [];
+        const segments = 48;
+
+        for (let s = 0; s <= segments; s += 1) {
+          const theta = (s / segments) * Math.PI;
+          const sinTheta = Math.sin(theta);
+          const r = maxRadius * sinTheta * sinTheta;
+          if (r < coreRadius * 0.9) continue;
+
+          const x = r * sinTheta * Math.cos(phi);
+          const y = r * Math.cos(theta);
+          const z = r * sinTheta * Math.sin(phi);
+          points.push(new Vector3(x, y, z));
+        }
+
+        const curveGeometry = new BufferGeometry().setFromPoints(points);
+        magneticAxis.add(new Line(curveGeometry, loopMaterial));
+      }
+    }
+
+    // 6. 제트 축을 따라 방출되는 고속 하전 입자 스트림
+    const positions = new Float32Array(JET_PARTICLE_COUNT * 3);
+    const seeds = new Float32Array(JET_PARTICLE_COUNT * 3); // [phase, radialSpread, directionSign]
+
+    for (let i = 0; i < JET_PARTICLE_COUNT; i += 1) {
+      const offset = i * 3;
+      const angle = Math.random() * Math.PI * 2;
+      positions[offset] = Math.cos(angle);
+      positions[offset + 1] = 0;
+      positions[offset + 2] = Math.sin(angle);
+
+      seeds[offset] = Math.random(); // 진행 위상 (0~1)
+      seeds[offset + 1] = 0.02 + Math.random() * 0.16; // 퍼짐 반경
+      seeds[offset + 2] = i % 2 === 0 ? 1 : -1; // 상/하극 방향
+    }
+
+    const particleGeometry = new BufferGeometry();
+    particleGeometry.setAttribute('position', new BufferAttribute(positions, 3));
+    particleGeometry.setAttribute('aSeed', new BufferAttribute(seeds, 3));
+
+    this.particleMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uLength: { value: jetLength },
+        uStart: { value: coreRadius * 0.95 },
+      },
+      vertexShader: `
+        uniform float uTime;
+        uniform float uLength;
+        uniform float uStart;
+        attribute vec3 aSeed;
+        varying float vAlpha;
+
+        void main() {
+          float progress = fract(aSeed.x + uTime * 1.15);
+          float dist = uStart + progress * uLength;
+          float radius = aSeed.y * (0.3 + progress * 1.4);
+
+          vec3 pos = vec3(
+            position.x * radius,
+            dist * aSeed.z,
+            position.z * radius
+          );
+
+          vAlpha = smoothstep(0.0, 0.12, progress) * (1.0 - smoothstep(0.65, 1.0, progress));
+          vec4 viewPosition = modelViewMatrix * vec4(pos, 1.0);
+          gl_PointSize = (9.0 * (1.0 - progress * 0.5)) / max(-viewPosition.z, 0.1);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      `,
+      fragmentShader: `
+        varying float vAlpha;
+
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+          if (d > 1.0) discard;
+          float soft = pow(1.0 - d, 2.0);
+          gl_FragColor = vec4(vec3(0.68, 0.92, 1.0) * 1.3, soft * vAlpha * 0.85);
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+
+    magneticAxis.add(new Points(particleGeometry, this.particleMaterial));
+  }
+
+  update(_dt: number, elapsedTime: number, _camera: Camera): void {
+    this.coreMaterial.uniforms.uTime.value = elapsedTime;
+    this.haloMaterial.uniforms.uTime.value = elapsedTime;
+    this.jetMaterial.uniforms.uTime.value = elapsedTime;
+    this.particleMaterial.uniforms.uTime.value = elapsedTime;
+
+    // 펄서 자전 (초당 약 0.85회전)
+    this.spinAxis.rotation.y = elapsedTime * Math.PI * 2 * 0.85;
+  }
+
+  dispose(): void {
+    disposeGroupResources(this);
+  }
+}
+</file>
+
+<file path="src/render/celestials/shared.ts">
+import {
+  Group,
+  LineSegments,
+  Mesh,
+  Points,
+} from 'three';
+import type { BufferGeometry, Material } from 'three';
+
+export const disposeGroupResources = (group: Group): void => {
+  const geometries = new Set<BufferGeometry>();
+  const materials = new Set<Material>();
+
+  group.traverse((object) => {
+    if (object instanceof Mesh || object instanceof LineSegments || object instanceof Points) {
+      geometries.add(object.geometry);
+      const objectMaterials = Array.isArray(object.material)
+        ? object.material
+        : [object.material];
+      objectMaterials.forEach((material) => materials.add(material));
+    }
+  });
+
+  geometries.forEach((geometry) => geometry.dispose());
+  materials.forEach((material) => material.dispose());
+  group.clear();
+};
+</file>
+
+<file path="src/render/celestials/StarnObject.ts">
+import {
+  AdditiveBlending,
+  BackSide,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  Group,
+  Mesh,
+  Points,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector3,
+} from 'three';
+import type { Camera } from 'three';
+import { disposeGroupResources } from './shared';
+
+const DARIN_COUNT = 180;
+// 반중력자 투사가 집중되어 껍질이 벗겨지기 시작하는 전면부 방향
+const BREACH_ORIGIN = new Vector3(0.58, 0.32, 0.75).normalize();
+
+export class StarnObject extends Group {
+  private readonly whiteCoreMaterial: ShaderMaterial;
+  private readonly shellMaterial: ShaderMaterial;
+  private readonly haloMaterial: ShaderMaterial;
+  private readonly darinMaterial: ShaderMaterial;
+  private readonly particleOrbit = new Group();
+
+  constructor() {
+    super();
+
+    const innerRadius = 1.14;
+    const shellRadius = 1.26;
+
+    // 1. 내부 순백색 공간 (껍질이 벗겨지면 드러나는 고요한 상위 차원 백색 공간)
+    this.whiteCoreMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+
+        void main() {
+          vLocalPos = position;
+          vec4 viewPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-viewPos.xyz);
+          gl_Position = projectionMatrix * viewPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+
+        void main() {
+          vec3 dir = normalize(vLocalPos);
+          float ndotv = max(dot(normalize(vNormalView), normalize(vViewDir)), 0.0);
+
+          // 상위 차원의 편린을 암시하는 미세한 기하학 간섭 파문
+          float lattice = sin(dir.x * 22.0 + uTime * 0.9)
+                        * sin(dir.y * 22.0 - uTime * 0.7)
+                        * sin(dir.z * 22.0 + uTime * 0.8);
+          float shimmer = 0.94 + 0.06 * lattice;
+
+          // 중심은 순백색, 가장자리는 차가운 빙청색 발광
+          vec3 pureWhite = vec3(1.0, 1.0, 1.0);
+          vec3 edgeTint  = vec3(0.84, 0.95, 1.0);
+          vec3 color = mix(edgeTint, pureWhite, pow(ndotv, 0.35)) * shimmer;
+
+          gl_FragColor = vec4(color * 1.18, 1.0);
+        }
+      `,
+    });
+
+    this.add(
+      new Mesh(new SphereGeometry(innerRadius, 48, 36), this.whiteCoreMaterial),
+    );
+
+    // 2. 외곽 중력 껍질 (파동 중첩 간섭 무늬 + 반중력자 쌍소멸로 벗겨지는 이중면 껍질)
+    this.shellMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uBreakRatio: { value: 0 },
+        uBreachOrigin: { value: BREACH_ORIGIN },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+
+        void main() {
+          vLocalPos = position;
+          vec4 viewPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-viewPos.xyz);
+          gl_Position = projectionMatrix * viewPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uBreakRatio;
+        uniform vec3 uBreachOrigin;
+
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+
+        float hash31(vec3 p) {
+          p = fract(p * vec3(443.897, 441.423, 437.195));
+          p += dot(p, p.yzx + 19.19);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float noise3D(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+
+          float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+          float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+          float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+          float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+          float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+          float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+          float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+          float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+
+          float nx00 = mix(n000, n100, f.x);
+          float nx10 = mix(n010, n110, f.x);
+          float nx01 = mix(n001, n101, f.x);
+          float nx11 = mix(n011, n111, f.x);
+
+          return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+        }
+
+        float fbm(vec3 p) {
+          float sum = 0.0;
+          float amp = 0.5;
+          for (int i = 0; i < 4; i++) {
+            sum += amp * noise3D(p);
+            p = p * 2.08 + vec3(0.15, -0.19, 0.23);
+            amp *= 0.5;
+          }
+          return sum;
+        }
+
+        void main() {
+          vec3 dir = normalize(vLocalPos);
+
+          // 반중력자 투사 지점으로부터 퍼져 나가는 침식 마스크
+          float frontBias = dot(dir, normalize(uBreachOrigin)) * 0.5 + 0.5;
+          float fractureNoise = fbm(dir * 4.2 + vec3(0.2, -0.15, 0.3));
+          float fineCrack = fbm(dir * 11.0 - vec3(uTime * 0.05));
+
+          float peelField = frontBias * 0.66 + fractureNoise * 0.26 + fineCrack * 0.08;
+          // uBreakRatio = 0.0 이면 전원 유지, 0.42면 전면 껍질 일부 파열, 1.0이면 완전 소멸
+          float threshold = mix(1.06, -0.06, uBreakRatio);
+          float distToEdge = threshold - peelField;
+
+          if (distToEdge < 0.0) discard;
+
+          // 에너지 공백 파동의 중첩 간섭 무늬
+          float wave1 = sin(dot(dir, vec3(14.0, 9.0, -11.0)) + uTime * 1.9);
+          float wave2 = sin(dot(dir, vec3(-10.0, 15.0, 8.0)) - uTime * 1.4);
+          float interference = smoothstep(0.35, 0.95, 0.5 + 0.25 * wave1 + 0.25 * wave2);
+
+          float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+          float rim = pow(1.0 - ndotv, 2.4);
+
+          vec3 voidAbyss  = vec3(0.008, 0.012, 0.026);
+          vec3 waveTeal   = vec3(0.10, 0.86, 0.78);
+          vec3 waveViolet = vec3(0.50, 0.24, 0.96);
+          vec3 waveColor  = mix(waveTeal, waveViolet, 0.5 + 0.5 * wave2);
+
+          // 껍질 바깥면(앞면)은 암흑 중력 껍질, 안쪽면(뒷면)은 백색 공간 반사광이 비침
+          vec3 baseShell = gl_FrontFacing
+            ? voidAbyss + waveColor * (interference * 0.32 + rim * 0.95)
+            : mix(vec3(0.18, 0.32, 0.45), vec3(0.85, 0.96, 1.0), 0.55);
+
+          // 벗겨지는 경계선(distToEdge -> 0)에서 일어나는 중력자-반중력자 쌍소멸 방전
+          float ablationRim = (1.0 - smoothstep(0.0, 0.11, distToEdge))
+                            * smoothstep(0.0, 0.02, uBreakRatio);
+          float innerGlow = (1.0 - smoothstep(0.0, 0.24, distToEdge))
+                          * smoothstep(0.0, 0.02, uBreakRatio);
+
+          vec3 annihilationColor = mix(vec3(0.32, 0.92, 1.0), vec3(1.0, 1.0, 1.0), ablationRim);
+          vec3 finalColor = baseShell;
+          finalColor += vec3(0.22, 0.68, 0.85) * innerGlow * 0.55;
+          finalColor = mix(finalColor, annihilationColor * 1.45, ablationRim);
+
+          gl_FragColor = vec4(finalColor, 0.97);
+        }
+      `,
+      transparent: true,
+      side: DoubleSide,
+      depthWrite: true,
+    });
+
+    this.add(
+      new Mesh(new SphereGeometry(shellRadius, 64, 48), this.shellMaterial),
+    );
+
+    // 3. 외곽 중력 간섭 코로나 헤일로 (껍질이 깨질수록 차가운 중력 아우라가 걷힘)
+    this.haloMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uBreakRatio: { value: 0 },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+
+        void main() {
+          vLocalPos = position;
+          vec4 viewPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-viewPos.xyz);
+          gl_Position = projectionMatrix * viewPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uBreakRatio;
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+
+        void main() {
+          float facing = max(0.0, -dot(normalize(vNormalView), normalize(vViewDir)));
+          float glow = pow(facing, 3.6);
+          vec3 dir = normalize(vLocalPos);
+          float pulse = 0.88 + 0.12 * sin(dir.y * 12.0 + dir.x * 9.0 - uTime * 2.2);
+
+          vec3 shellAura = mix(vec3(0.36, 0.18, 0.85), vec3(0.14, 0.85, 0.78), glow);
+          vec3 whiteAura = vec3(0.86, 0.96, 1.0);
+          vec3 color = mix(shellAura, whiteAura, uBreakRatio);
+
+          float alpha = glow * pulse * mix(0.85, 0.65, uBreakRatio);
+          gl_FragColor = vec4(color * 1.15, clamp(alpha, 0.0, 0.9));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: BackSide,
+    });
+
+    this.add(
+      new Mesh(new SphereGeometry(shellRadius * 1.38, 40, 32), this.haloMaterial),
+    );
+
+    // 4. 외곽 및 균열 틈에서 새어 나오는 '신의 손' 다린 입자 (원형 글로우 스프라이트)
+    const positions = new Float32Array(DARIN_COUNT * 3);
+    const colors = new Float32Array(DARIN_COUNT * 3);
+    const seeds = new Float32Array(DARIN_COUNT);
+    const tempColor = new Color();
+
+    for (let index = 0; index < DARIN_COUNT; index += 1) {
+      const azimuth = Math.random() * Math.PI * 2;
+      const vertical = Math.random() * 2 - 1;
+      const horizontal = Math.sqrt(1 - vertical * vertical);
+      const radius = shellRadius * (1.06 + Math.pow(Math.random(), 1.5) * 0.68);
+
+      const offset = index * 3;
+      positions[offset] = Math.cos(azimuth) * horizontal * radius;
+      positions[offset + 1] = vertical * radius;
+      positions[offset + 2] = Math.sin(azimuth) * horizontal * radius;
+
+      // 청록, 보라, 순백빛이 섞인 상위 차원 매개체 색조
+      const hue = index % 3 === 0 ? 0.48 : index % 3 === 1 ? 0.74 : 0.54;
+      const sat = index % 3 === 2 ? 0.15 : 0.78;
+      tempColor.setHSL(hue, sat, 0.72 + Math.random() * 0.22);
+      colors[offset] = tempColor.r;
+      colors[offset + 1] = tempColor.g;
+      colors[offset + 2] = tempColor.b;
+
+      seeds[index] = Math.random() * Math.PI * 2;
+    }
+
+    const darinGeometry = new BufferGeometry();
+    darinGeometry.setAttribute('position', new BufferAttribute(positions, 3));
+    darinGeometry.setAttribute('color', new BufferAttribute(colors, 3));
+    darinGeometry.setAttribute('aSeed', new BufferAttribute(seeds, 1));
+
+    this.darinMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uBreakRatio: { value: 0 },
+      },
+      vertexShader: `
+        uniform float uTime;
+        uniform float uBreakRatio;
+        attribute vec3 color;
+        attribute float aSeed;
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          vColor = mix(color, vec3(0.95, 0.99, 1.0), uBreakRatio * 0.55);
+          float pulse = 0.5 + 0.5 * sin(uTime * 2.1 + aSeed);
+          vAlpha = (0.3 + 0.65 * pulse) * (0.75 + uBreakRatio * 0.35);
+
+          vec3 pos = position * (1.0 + 0.04 * sin(uTime * 1.3 + aSeed));
+          vec4 viewPos = modelViewMatrix * vec4(pos, 1.0);
+          gl_PointSize = (9.5 + 8.5 * pulse + uBreakRatio * 4.0) / max(-viewPos.z, 0.1);
+          gl_Position = projectionMatrix * viewPos;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+          if (d > 1.0) discard;
+          float soft = pow(1.0 - d, 2.2);
+          gl_FragColor = vec4(vColor * 1.25, soft * vAlpha);
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+
+    this.particleOrbit.add(new Points(darinGeometry, this.darinMaterial));
+    this.add(this.particleOrbit);
+  }
+
+  setBreakRatio(ratio: number): void {
+    const clamped = Math.min(1, Math.max(0, ratio));
+    this.shellMaterial.uniforms.uBreakRatio.value = clamped;
+    this.haloMaterial.uniforms.uBreakRatio.value = clamped;
+    this.darinMaterial.uniforms.uBreakRatio.value = clamped;
+  }
+
+  update(_dt: number, elapsedTime: number, _camera: Camera): void {
+    this.whiteCoreMaterial.uniforms.uTime.value = elapsedTime;
+    this.shellMaterial.uniforms.uTime.value = elapsedTime;
+    this.haloMaterial.uniforms.uTime.value = elapsedTime;
+    this.darinMaterial.uniforms.uTime.value = elapsedTime;
+
+    this.particleOrbit.rotation.y = elapsedTime * 0.14;
+    this.particleOrbit.rotation.x = Math.sin(elapsedTime * 0.18) * 0.09;
+  }
+
+  dispose(): void {
+    disposeGroupResources(this);
+  }
+}
+</file>
+
+<file path="src/render/celestials/StarObject.ts">
+import {
+  AdditiveBlending,
+  BackSide,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Group,
+  Mesh,
+  Points,
+  ShaderMaterial,
+  SphereGeometry,
+} from 'three';
+import type { Camera } from 'three';
+import { disposeGroupResources } from './shared';
+
+const FLARE_PARTICLE_COUNT = 220;
+
+export class StarObject extends Group {
+  private readonly coreMesh: Mesh<SphereGeometry, ShaderMaterial>;
+  private readonly coreMaterial: ShaderMaterial;
+  private readonly coronaMaterial: ShaderMaterial;
+  private readonly flareMaterial: ShaderMaterial;
+
+  constructor() {
+    super();
+
+    const coreRadius = 1.05;
+
+    // 1. 항성 광구 (3D 대류 셀 + 흑점 + 주연감광 셰이더)
+    this.coreMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        void main() {
+          vLocalPos = position;
+          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDirection = normalize(-viewPosition.xyz);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        float hash31(vec3 p) {
+          p = fract(p * vec3(443.897, 441.423, 437.195));
+          p += dot(p, p.yzx + 19.19);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float noise3D(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+
+          float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+          float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+          float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+          float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+          float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+          float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+          float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+          float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+
+          float nx00 = mix(n000, n100, f.x);
+          float nx10 = mix(n010, n110, f.x);
+          float nx01 = mix(n001, n101, f.x);
+          float nx11 = mix(n011, n111, f.x);
+
+          float nxy0 = mix(nx00, nx10, f.y);
+          float nxy1 = mix(nx01, nx11, f.y);
+
+          return mix(nxy0, nxy1, f.z);
+        }
+
+        float fbm(vec3 p) {
+          float value = 0.0;
+          float amp = 0.5;
+          for (int i = 0; i < 4; i++) {
+            value += amp * noise3D(p);
+            p = p * 2.07 + vec3(0.13, -0.17, 0.21);
+            amp *= 0.5;
+          }
+          return value;
+        }
+
+        void main() {
+          vec3 dir = normalize(vLocalPos);
+
+          // 끓어오르는 플라즈마 대류 패턴 (도메인 워핑)
+          vec3 flow = vec3(uTime * 0.14, -uTime * 0.11, uTime * 0.09);
+          float warp = fbm(dir * 3.2 + flow);
+          float granules = fbm(dir * 7.5 - flow * 1.4 + warp * 1.6);
+
+          // 흑점(어두운 영역)과 백반(고온 플라즈마 영역) 대비
+          float spotMask = smoothstep(0.24, 0.42, warp * 0.65 + granules * 0.35);
+          float hotSpots = smoothstep(0.62, 0.88, granules);
+
+          // 물리적 주연감광: 정면은 눈부신 백황색, 가장자리로 갈수록 짙은 적주황색
+          float ndotv = max(dot(normalize(vNormalView), normalize(vViewDirection)), 0.0);
+          float limb = pow(ndotv, 0.55);
+
+          vec3 sunspotColor = vec3(0.42, 0.08, 0.01);
+          vec3 edgeCrimson  = vec3(0.95, 0.24, 0.03);
+          vec3 midGold      = vec3(1.0, 0.66, 0.14);
+          vec3 coreWhite    = vec3(1.0, 0.97, 0.85);
+
+          vec3 surface = mix(sunspotColor, midGold, spotMask);
+          surface = mix(surface, coreWhite, hotSpots * 0.85);
+
+          vec3 finalColor = mix(edgeCrimson, surface, limb);
+          // 가장자리 극소 테두리에 얇은 채층 림 하이라이트 추가
+          float chromosphere = pow(1.0 - ndotv, 3.5) * 0.45;
+          finalColor += vec3(1.0, 0.42, 0.08) * chromosphere;
+
+          gl_FragColor = vec4(finalColor * (0.95 + limb * 0.35), 1.0);
+        }
+      `,
+    });
+
+    this.coreMesh = new Mesh(
+      new SphereGeometry(coreRadius, 48, 36),
+      this.coreMaterial,
+    );
+    this.add(this.coreMesh);
+
+    // 2. 외곽 코로나 대기 (BackSide 역법선 내적으로 Bloom 없이 부드러운 빛 번짐 구현)
+    this.coronaMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        void main() {
+          vLocalPos = position;
+          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDirection = normalize(-viewPosition.xyz);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vLocalPos;
+        varying vec3 vNormalView;
+        varying vec3 vViewDirection;
+
+        void main() {
+          // BackSide 구체이므로 중심 뒤쪽이 1.0, 외곽 실루엣 끝단이 0.0으로 자연 감쇠
+          float facing = max(0.0, -dot(normalize(vNormalView), normalize(vViewDirection)));
+          float glow = pow(facing, 3.4);
+
+          // 은은하게 일렁이는 코로나 스트리머(방사형 광선)
+          vec3 dir = normalize(vLocalPos);
+          float angle = atan(dir.y, dir.x);
+          float rays = 0.88 + 0.12 * sin(angle * 7.0 + dir.z * 5.0 + uTime * 0.8)
+                             * cos(angle * 11.0 - uTime * 0.5);
+
+          vec3 innerGlow = vec3(1.0, 0.72, 0.28);
+          vec3 outerGlow = vec3(0.92, 0.28, 0.05);
+          vec3 color = mix(outerGlow, innerGlow, clamp(glow * 1.4, 0.0, 1.0));
+
+          float alpha = glow * rays * 0.92;
+          gl_FragColor = vec4(color * 1.15, clamp(alpha, 0.0, 0.95));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: BackSide,
+    });
+
+    this.add(
+      new Mesh(
+        new SphereGeometry(coreRadius * 1.62, 40, 32),
+        this.coronaMaterial,
+      ),
+    );
+
+    // 3. 주변 플레어 / 코로나 방출 입자 (사각 점 대신 부드러운 원형 글로우 스프라이트)
+    const positions = new Float32Array(FLARE_PARTICLE_COUNT * 3);
+    const colors = new Float32Array(FLARE_PARTICLE_COUNT * 3);
+    const seeds = new Float32Array(FLARE_PARTICLE_COUNT);
+    const tempColor = new Color();
+
+    for (let i = 0; i < FLARE_PARTICLE_COUNT; i += 1) {
+      const u = Math.random();
+      const v = Math.random();
+      const theta = u * Math.PI * 2;
+      const phi = Math.acos(2 * v - 1);
+      const r = coreRadius * (1.83 + Math.pow(Math.random(), 1.8) * 0.34);
+
+      const offset = i * 3;
+      positions[offset] = r * Math.sin(phi) * Math.cos(theta);
+      positions[offset + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[offset + 2] = r * Math.cos(phi);
+
+      tempColor.setHSL(0.06 + Math.random() * 0.06, 0.95, 0.55 + Math.random() * 0.25);
+      colors[offset] = tempColor.r;
+      colors[offset + 1] = tempColor.g;
+      colors[offset + 2] = tempColor.b;
+
+      seeds[i] = Math.random() * Math.PI * 2;
+    }
+
+    const flareGeometry = new BufferGeometry();
+    flareGeometry.setAttribute('position', new BufferAttribute(positions, 3));
+    flareGeometry.setAttribute('color', new BufferAttribute(colors, 3));
+    flareGeometry.setAttribute('aSeed', new BufferAttribute(seeds, 1));
+
+    this.flareMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        uniform float uTime;
+        attribute vec3 color;
+        attribute float aSeed;
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          vColor = color;
+          float pulse = 0.5 + 0.5 * sin(uTime * 1.9 + aSeed);
+          vAlpha = 0.25 + 0.65 * pulse;
+
+          // 표면 위로 미세하게 부풀었다 가라앉는 플레어 움직임
+          vec3 displaced = position * (1.0 + 0.035 * sin(uTime * 1.4 + aSeed * 1.7));
+          vec4 viewPosition = modelViewMatrix * vec4(displaced, 1.0);
+          gl_PointSize = (10.0 + 10.0 * pulse) / max(-viewPosition.z, 0.1);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          vec2 center = gl_PointCoord - vec2(0.5);
+          float dist = length(center) * 2.0;
+          if (dist > 1.0) discard;
+
+          float soft = pow(1.0 - dist, 2.2);
+          gl_FragColor = vec4(vColor * 1.2, soft * vAlpha);
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+
+    this.add(new Points(flareGeometry, this.flareMaterial));
+  }
+
+  update(_dt: number, elapsedTime: number, _camera: Camera): void {
+    this.coreMaterial.uniforms.uTime.value = elapsedTime;
+    this.coronaMaterial.uniforms.uTime.value = elapsedTime;
+    this.flareMaterial.uniforms.uTime.value = elapsedTime;
+    this.coreMesh.rotation.y = elapsedTime * 0.06;
+  }
+
+  dispose(): void {
+    disposeGroupResources(this);
+  }
+}
+</file>
+
+<file path="src/render/GridRenderer.ts">
+import {
+  AdditiveBlending,
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  EdgesGeometry,
+  Group,
+  InstancedMesh,
+  LineBasicMaterial,
+  LineSegments,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  ShaderMaterial,
+  SphereGeometry,
+  TorusGeometry,
+  type Material,
+  type Scene,
+} from 'three';
+
+type ModuleKind = 'compute' | 'biodome' | 'cargo';
+
+type GridSlot = {
+  pos: readonly [number, number, number];
+  rot: readonly [number, number, number];
+  kind: ModuleKind;
+};
+
+// 중앙 코어를 중심으로 안쪽 트러스에서 바깥쪽 입체 블록으로 확장되는 24개 증축 슬롯
+const GRID_SLOTS: readonly GridSlot[] = [
+  // 1층 측면 코어 부착 슬롯 (초기 증축 구역)
+  { pos: [-1.18, 0.0, 0.38], rot: [0, 0, 0], kind: 'cargo' },
+  { pos: [1.18, 0.0, 0.38], rot: [0, 0, 0], kind: 'compute' },
+  { pos: [-1.18, 0.0, -0.52], rot: [0, 0.06, 0], kind: 'compute' },
+  { pos: [1.18, 0.0, -0.52], rot: [0, -0.06, 0], kind: 'cargo' },
+  { pos: [0.0, -1.06, 0.35], rot: [0, 0, 0], kind: 'cargo' },
+  { pos: [0.0, -1.06, -0.55], rot: [0, 0, 0], kind: 'compute' },
+
+  // 2층 상·하부 대각 확장 슬롯
+  { pos: [-1.18, 0.88, -0.58], rot: [0, 0, 0.05], kind: 'biodome' },
+  { pos: [1.18, 0.88, -0.58], rot: [0, 0, -0.05], kind: 'biodome' },
+  { pos: [-1.18, -0.88, 0.38], rot: [0, 0.04, 0], kind: 'compute' },
+  { pos: [1.18, -0.88, 0.38], rot: [0, -0.04, 0], kind: 'cargo' },
+  { pos: [-1.18, -0.88, -0.52], rot: [0, 0, 0], kind: 'cargo' },
+  { pos: [1.18, -0.88, -0.52], rot: [0, 0, 0], kind: 'compute' },
+
+  // 3층 외곽 구룡성채형 복합 증축 슬롯
+  { pos: [-1.96, 0.0, 0.25], rot: [0, 0.08, 0], kind: 'compute' },
+  { pos: [1.96, 0.0, 0.25], rot: [0, -0.08, 0], kind: 'cargo' },
+  { pos: [-1.96, 0.78, -0.45], rot: [0, 0, 0], kind: 'cargo' },
+  { pos: [1.96, 0.78, -0.45], rot: [0, 0, 0], kind: 'compute' },
+  { pos: [-1.96, -0.78, -0.35], rot: [0, 0, 0], kind: 'biodome' },
+  { pos: [1.96, -0.78, -0.35], rot: [0, 0, 0], kind: 'biodome' },
+
+  // 4층 전·후방 외곽 블록
+  { pos: [-1.18, 0.88, 0.82], rot: [0, -0.05, 0], kind: 'compute' },
+  { pos: [1.18, 0.88, 0.82], rot: [0, 0.05, 0], kind: 'cargo' },
+  { pos: [-1.18, -0.88, -1.28], rot: [0, 0, 0], kind: 'compute' },
+  { pos: [1.18, -0.88, -1.28], rot: [0, 0, 0], kind: 'cargo' },
+  { pos: [0.0, 1.48, -0.68], rot: [0, 0, 0], kind: 'biodome' },
+  { pos: [0.0, -1.68, -0.15], rot: [0, 0, 0], kind: 'cargo' },
+];
+
+const UPCOMING_GUIDE_COUNT = 4;
+
+const makeHullMaterial = (
+  color: number,
+  metalness = 0.55,
+  roughness = 0.48,
+): MeshStandardMaterial =>
+  new MeshStandardMaterial({
+    color,
+    metalness,
+    roughness,
+    flatShading: true,
+  });
+
+export class GridRenderer {
+  readonly group = new Group();
+  private readonly gravityRing = new Group();
+  private readonly flameMaterial: ShaderMaterial;
+  private readonly computeMesh: InstancedMesh;
+  private readonly biodomeMesh: InstancedMesh;
+  private readonly cargoMesh: InstancedMesh;
+  private readonly guideSegments: LineSegments;
+  private readonly slotWireVertices: Float32Array;
+  private readonly guidePositions: Float32Array;
+  private readonly verticesPerSlot: number;
+  private disposed = false;
+
+  constructor(scene: Scene) {
+    const primaryHull = makeHullMaterial(0x7c8b96, 0.58, 0.44);
+    const darkFrame = makeHullMaterial(0x3a434c, 0.68, 0.52);
+    const ceramicArmor = makeHullMaterial(0xc4c9be, 0.35, 0.55);
+    const goldTrim = makeHullMaterial(0xc79c52, 0.75, 0.36);
+
+    const hullEdge = new LineBasicMaterial({
+      color: 0xa9c4cf,
+      transparent: true,
+      opacity: 0.42,
+    });
+    const cyanEdge = new LineBasicMaterial({
+      color: 0x67e8f9,
+      transparent: true,
+      opacity: 0.58,
+    });
+
+    // 1. 중앙 척추 코어 및 다단 선체
+    this.addOutlinedPart(
+      new CylinderGeometry(0.46, 0.62, 2.95, 12, 1),
+      primaryHull,
+      [0, 0, 0],
+      [Math.PI / 2, 0, 0],
+      hullEdge,
+    );
+
+    // 전방 장갑 함수 및 브릿지 관측창
+    this.addOutlinedPart(
+      new CylinderGeometry(0.28, 0.48, 0.65, 10, 1),
+      ceramicArmor,
+      [0, 0.04, 1.72],
+      [Math.PI / 2, 0, 0],
+      hullEdge,
+    );
+    this.addOutlinedPart(
+      new BoxGeometry(0.36, 0.14, 0.28),
+      new MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 1.4,
+        roughness: 0.25,
+        flatShading: true,
+      }),
+      [0, 0.24, 1.56],
+      [0.2, 0, 0],
+      cyanEdge,
+    );
+
+    // 전·후방 외골격 링 격벽
+    this.addOutlinedPart(
+      new CylinderGeometry(0.7, 0.66, 0.24, 12, 1),
+      darkFrame,
+      [0, 0, 1.18],
+      [Math.PI / 2, 0, 0],
+      hullEdge,
+    );
+    this.addOutlinedPart(
+      new CylinderGeometry(0.68, 0.74, 0.32, 12, 1),
+      darkFrame,
+      [0, 0, -1.28],
+      [Math.PI / 2, 0, 0],
+      hullEdge,
+    );
+
+    // 좌우 트러스 윙 마운트 (3D 그리드 모듈 지지 골조)
+    for (const side of [-1, 1]) {
+      this.addOutlinedPart(
+        new BoxGeometry(1.45, 0.12, 0.26),
+        darkFrame,
+        [side * 0.85, 0, 0.38],
+        [0, 0, 0],
+        hullEdge,
+      );
+      this.addOutlinedPart(
+        new BoxGeometry(1.45, 0.12, 0.26),
+        darkFrame,
+        [side * 0.85, 0, -0.52],
+        [0, 0, 0],
+        hullEdge,
+      );
+    }
+
+    // 2. 상단 메인 폐쇄순환 바이오돔 (원형 기단 + 내부 녹지 + 반투명 유리 돔)
+    this.addOutlinedPart(
+      new CylinderGeometry(0.64, 0.68, 0.16, 16, 1),
+      ceramicArmor,
+      [0, 0.56, 0.14],
+      [0, 0, 0],
+      hullEdge,
+    );
+    this.addOutlinedPart(
+      new CylinderGeometry(0.54, 0.54, 0.05, 16, 1),
+      makeHullMaterial(0x3f7d58, 0.1, 0.85),
+      [0, 0.65, 0.14],
+      [0, 0, 0],
+      hullEdge,
+    );
+    this.addOutlinedPart(
+      new SphereGeometry(0.58, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+      new MeshStandardMaterial({
+        color: 0x4fd1c5,
+        emissive: 0x0d4f4b,
+        emissiveIntensity: 0.75,
+        transparent: true,
+        opacity: 0.54,
+        roughness: 0.22,
+        metalness: 0.1,
+        flatShading: true,
+        depthWrite: false,
+        side: DoubleSide,
+      }),
+      [0, 0.64, 0.14],
+      [0, 0, 0],
+      cyanEdge,
+    );
+
+    // 3. 회전 중력 거주 링 + 코어 연결 스포크
+    const ringTrack = new Mesh(
+      new TorusGeometry(1.16, 0.052, 8, 48),
+      ceramicArmor,
+    );
+    const ringInnerTrim = new Mesh(
+      new TorusGeometry(1.09, 0.022, 6, 48),
+      goldTrim,
+    );
+    this.gravityRing.add(ringTrack, ringInnerTrim);
+
+    for (let i = 0; i < 4; i += 1) {
+      const spoke = new Mesh(
+        new CylinderGeometry(0.022, 0.022, 2.18, 6, 1),
+        darkFrame,
+      );
+      spoke.rotation.z = (i * Math.PI) / 4;
+      this.gravityRing.add(spoke);
+    }
+    this.gravityRing.position.set(0, 0, -0.15);
+    this.group.add(this.gravityRing);
+
+    // 4. 후미 주추진기 노즐 + 경수소 플라즈마 불꽃 셰이더
+    this.addOutlinedPart(
+      new CylinderGeometry(0.24, 0.36, 0.56, 10, 1),
+      darkFrame,
+      [0, 0, -1.72],
+      [Math.PI / 2, 0, 0],
+      hullEdge,
+    );
+
+    this.flameMaterial = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+
+        void main() {
+          vUv = uv;
+          vec4 viewPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-viewPos.xyz);
+          gl_Position = projectionMatrix * viewPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+
+        void main() {
+          // vUv.y: 1.0 = 노즐 출구, 0.0 = 꼬리 끝단
+          float along = vUv.y;
+          float viewCore = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+
+          // 마하 다이아몬드(충격파 매듭) 및 플라즈마 맥동
+          float shockwave = 0.82 + 0.18 * sin(along * 26.0 + uTime * 22.0);
+          float core = pow(viewCore, 1.5) * smoothstep(0.15, 0.95, along);
+          float plume = pow(viewCore, 0.85) * pow(along, 1.45);
+
+          vec3 outerBlue = vec3(0.08, 0.46, 1.0);
+          vec3 innerCyan = vec3(0.76, 0.96, 1.0);
+          vec3 color = mix(outerBlue, innerCyan, core);
+
+          float alpha = (plume * 0.72 + core * 0.45) * shockwave;
+          gl_FragColor = vec4(color * 1.35, clamp(alpha, 0.0, 0.95));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+
+    const flameMesh = new Mesh(
+      new CylinderGeometry(0.24, 0.04, 1.45, 20, 1, true),
+      this.flameMaterial,
+    );
+    flameMesh.rotation.x = Math.PI / 2;
+    flameMesh.position.set(0, 0, -2.72);
+    this.group.add(flameMesh);
+
+    // 5. 3D 그리드 증축 모듈 3종 (데이터센터 / 보조 바이오돔 / 화물·정제 포드)
+    const computeMaterial = new MeshStandardMaterial({
+      color: 0x3b4d5e,
+      emissive: 0x0e4f6e,
+      emissiveIntensity: 0.65,
+      metalness: 0.6,
+      roughness: 0.35,
+      flatShading: true,
+    });
+    const biodomeModuleMaterial = new MeshStandardMaterial({
+      color: 0x49b8a8,
+      emissive: 0x114a43,
+      emissiveIntensity: 0.7,
+      metalness: 0.25,
+      roughness: 0.32,
+      flatShading: true,
+    });
+    const cargoMaterial = new MeshStandardMaterial({
+      color: 0xb58d52,
+      metalness: 0.48,
+      roughness: 0.55,
+      flatShading: true,
+    });
+
+    this.computeMesh = new InstancedMesh(
+      new BoxGeometry(0.54, 0.52, 0.56),
+      computeMaterial,
+      GRID_SLOTS.length,
+    );
+    this.biodomeMesh = new InstancedMesh(
+      new CylinderGeometry(0.28, 0.32, 0.46, 10, 1),
+      biodomeModuleMaterial,
+      GRID_SLOTS.length,
+    );
+    this.cargoMesh = new InstancedMesh(
+      new BoxGeometry(0.62, 0.42, 0.52),
+      cargoMaterial,
+      GRID_SLOTS.length,
+    );
+
+    this.group.add(this.computeMesh, this.biodomeMesh, this.cargoMesh);
+
+    // 6. 다음 증축 예정 슬롯 와이어프레임 (초기 선체를 가리지 않도록 4개만 표시)
+    const slotBox = new BoxGeometry(0.72, 0.64, 0.72);
+    const slotEdges = new EdgesGeometry(slotBox);
+    slotBox.dispose();
+    const edgePosAttr = slotEdges.getAttribute('position');
+    this.verticesPerSlot = edgePosAttr.count;
+    this.slotWireVertices = new Float32Array(this.verticesPerSlot * 3);
+    for (let v = 0; v < this.verticesPerSlot; v += 1) {
+      this.slotWireVertices[v * 3] = edgePosAttr.getX(v);
+      this.slotWireVertices[v * 3 + 1] = edgePosAttr.getY(v);
+      this.slotWireVertices[v * 3 + 2] = edgePosAttr.getZ(v);
+    }
+    slotEdges.dispose();
+
+    this.guidePositions = new Float32Array(
+      UPCOMING_GUIDE_COUNT * this.verticesPerSlot * 3,
+    );
+    const guideGeometry = new BufferGeometry();
+    guideGeometry.setAttribute(
+      'position',
+      new BufferAttribute(this.guidePositions, 3),
+    );
+    this.guideSegments = new LineSegments(
+      guideGeometry,
+      new LineBasicMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.24,
+      }),
+    );
+    this.group.add(this.guideSegments);
+
+    this.setModuleCount(2);
+    scene.add(this.group);
+  }
+
+  private addOutlinedPart(
+    geometry: BufferGeometry,
+    material: MeshStandardMaterial,
+    position: [number, number, number],
+    rotation: [number, number, number],
+    edgeMaterial: LineBasicMaterial,
+  ): void {
+    const part = new Group();
+    const mesh = new Mesh(geometry, material);
+    mesh.position.set(...position);
+    mesh.rotation.set(...rotation);
+
+    const edges = new LineSegments(new EdgesGeometry(geometry, 22), edgeMaterial);
+    edges.position.copy(mesh.position);
+    edges.rotation.copy(mesh.rotation);
+
+    part.add(mesh, edges);
+    this.group.add(part);
+  }
+
+  update(timeSeconds: number): void {
+    if (this.disposed) return;
+
+    // 중력 거주 링 회전 및 선체 미세 부유감
+    this.gravityRing.rotation.z = timeSeconds * 0.42;
+    this.group.position.y = Math.sin(timeSeconds * 0.9) * 0.04;
+    this.group.rotation.z = Math.sin(timeSeconds * 0.55) * 0.025;
+    this.flameMaterial.uniforms.uTime.value = timeSeconds;
+  }
+
+  setModuleCount(count: number): void {
+    if (this.disposed || !Number.isFinite(count)) return;
+
+    const activeCount = Math.max(
+      1,
+      Math.min(GRID_SLOTS.length, Math.floor(count)),
+    );
+
+    const transform = new Object3D();
+    const tint = new Color();
+    let computeCount = 0;
+    let biodomeCount = 0;
+    let cargoCount = 0;
+
+    for (let i = 0; i < activeCount; i += 1) {
+      const slot = GRID_SLOTS[i];
+      transform.position.set(slot.pos[0], slot.pos[1], slot.pos[2]);
+      transform.rotation.set(slot.rot[0], slot.rot[1], slot.rot[2]);
+      const scaleJitter = 0.94 + ((i * 7) % 5) * 0.03;
+      transform.scale.set(scaleJitter, scaleJitter, scaleJitter);
+      transform.updateMatrix();
+
+      const shade = 0.88 + ((i * 3) % 4) * 0.05;
+      tint.setRGB(shade, shade, shade);
+
+      if (slot.kind === 'compute') {
+        this.computeMesh.setMatrixAt(computeCount, transform.matrix);
+        this.computeMesh.setColorAt(computeCount, tint);
+        computeCount += 1;
+      } else if (slot.kind === 'biodome') {
+        this.biodomeMesh.setMatrixAt(biodomeCount, transform.matrix);
+        this.biodomeMesh.setColorAt(biodomeCount, tint);
+        biodomeCount += 1;
+      } else {
+        this.cargoMesh.setMatrixAt(cargoCount, transform.matrix);
+        this.cargoMesh.setColorAt(cargoCount, tint);
+        cargoCount += 1;
+      }
+    }
+
+    this.computeMesh.count = computeCount;
+    this.biodomeMesh.count = biodomeCount;
+    this.cargoMesh.count = cargoCount;
+
+    this.computeMesh.instanceMatrix.needsUpdate = true;
+    this.biodomeMesh.instanceMatrix.needsUpdate = true;
+    this.cargoMesh.instanceMatrix.needsUpdate = true;
+    if (this.computeMesh.instanceColor) this.computeMesh.instanceColor.needsUpdate = true;
+    if (this.biodomeMesh.instanceColor) this.biodomeMesh.instanceColor.needsUpdate = true;
+    if (this.cargoMesh.instanceColor) this.cargoMesh.instanceColor.needsUpdate = true;
+
+    // 다음 증축 예정 슬롯 최대 4개만 와이어프레임 표시
+    const guideStart = activeCount;
+    const guideEnd = Math.min(GRID_SLOTS.length, activeCount + UPCOMING_GUIDE_COUNT);
+    const visibleGuides = guideEnd - guideStart;
+
+    for (let g = 0; g < UPCOMING_GUIDE_COUNT; g += 1) {
+      const slot = g < visibleGuides ? GRID_SLOTS[guideStart + g] : null;
+      for (let v = 0; v < this.verticesPerSlot; v += 1) {
+        const dst = (g * this.verticesPerSlot + v) * 3;
+        if (!slot) {
+          this.guidePositions[dst] = 0;
+          this.guidePositions[dst + 1] = 0;
+          this.guidePositions[dst + 2] = 0;
+        } else {
+          const src = v * 3;
+          this.guidePositions[dst] = this.slotWireVertices[src] + slot.pos[0];
+          this.guidePositions[dst + 1] = this.slotWireVertices[src + 1] + slot.pos[1];
+          this.guidePositions[dst + 2] = this.slotWireVertices[src + 2] + slot.pos[2];
+        }
+      }
+    }
+
+    this.guideSegments.geometry.setDrawRange(0, visibleGuides * this.verticesPerSlot);
+    this.guideSegments.geometry.attributes.position.needsUpdate = true;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.group.removeFromParent();
+
+    const geometries = new Set<BufferGeometry>();
+    const materials = new Set<Material>();
+    this.group.traverse((object) => {
+      if (object instanceof Mesh || object instanceof LineSegments) {
+        geometries.add(object.geometry);
+        const objectMaterials = Array.isArray(object.material)
+          ? object.material
+          : [object.material];
+        objectMaterials.forEach((material) => materials.add(material));
+      }
+    });
+
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
+    this.group.clear();
+  }
+}
+</file>
+
+<file path="src/render/SpaceViewport.ts">
+import {
+  AdditiveBlending,
+  BackSide,
+  BufferGeometry,
+  DirectionalLight,
+  Float32BufferAttribute,
+  HemisphereLight,
+  Mesh,
+  PerspectiveCamera,
+  Points,
+  Scene,
+  ShaderMaterial,
+  SphereGeometry,
+  WebGLRenderer,
+} from 'three';
+import type { OrbitControls as OrbitControlsType } from 'three/addons/controls/OrbitControls.js';
+import type { GridRenderer } from './GridRenderer';
+import type { BlackHoleObject } from './celestials/BlackHoleObject';
+import type { GasGiantObject } from './celestials/GasGiantObject';
+import type { NeutronStarObject } from './celestials/NeutronStarObject';
+import type { StarObject } from './celestials/StarObject';
+import type { StarnObject } from './celestials/StarnObject';
+
+type PreviewId =
+  | 'ship'
+  | 'star'
+  | 'neutron-star'
+  | 'black-hole'
+  | 'starn-shell'
+  | 'starn-peeled'
+  | 'starn-white'
+  | 'gas-giant';
+
+type CelestialId = 'star' | 'neutron-star' | 'black-hole' | 'starn' | 'gas-giant';
+
+type UpdatableCelestial =
+  | StarObject
+  | NeutronStarObject
+  | BlackHoleObject
+  | StarnObject
+  | GasGiantObject;
+
+const PREVIEW_OPTIONS: readonly { id: PreviewId; label: string }[] = [
+  { id: 'ship', label: '개척선 지구2호' },
+  { id: 'star', label: '항성' },
+  { id: 'neutron-star', label: '중성자별' },
+  { id: 'black-hole', label: '블랙홀' },
+  { id: 'starn-shell', label: '스타른(껍질)' },
+  { id: 'starn-peeled', label: '스타른(껍질 균열)' },
+  { id: 'starn-white', label: '스타른(백색공간)' },
+  { id: 'gas-giant', label: '가스행성' },
+];
+
+const DEFAULT_CAMERA_POS: readonly [number, number, number] = [5.4, 3.6, 6.8];
+const STAR_COUNT = 2_600;
+const STAR_BOUND = 420;
+const STAR_TRAVEL_SPEED = 11;
+
+export type SpaceViewportHandle = {
+  toggleObservation: () => boolean;
+  setVisible: (visible: boolean) => void;
+  setModuleCount: (count: number) => void;
+  dispose: () => void;
+};
+
+type StarField = {
+  points: Points;
+  geometry: BufferGeometry;
+  material: ShaderMaterial;
+};
+
+type NebulaBackdrop = {
+  mesh: Mesh;
+  geometry: SphereGeometry;
+  material: ShaderMaterial;
+};
+
+const createNebulaBackdrop = (): NebulaBackdrop => {
+  const geometry = new SphereGeometry(820, 28, 20);
+  const material = new ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec3 vDir;
+
+      float hash31(vec3 p) {
+        p = fract(p * vec3(443.897, 441.423, 437.195));
+        p += dot(p, p.yzx + 19.19);
+        return fract((p.x + p.y) * p.z);
+      }
+
+      float noise3D(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+
+        float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+        float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+        float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+        float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+        float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+        float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+        float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+        float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+
+        float nx00 = mix(n000, n100, f.x);
+        float nx10 = mix(n010, n110, f.x);
+        float nx01 = mix(n001, n101, f.x);
+        float nx11 = mix(n011, n111, f.x);
+
+        return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+      }
+
+      float fbm(vec3 p) {
+        float sum = 0.0;
+        float amp = 0.5;
+        for (int i = 0; i < 3; i++) {
+          sum += amp * noise3D(p);
+          p = p * 2.04 + vec3(0.19, -0.13, 0.27);
+          amp *= 0.5;
+        }
+        return sum;
+      }
+
+      void main() {
+        vec3 d = normalize(vDir);
+        float n1 = fbm(d * 2.3 + vec3(uTime * 0.004, 0.0, -uTime * 0.003));
+        float n2 = fbm(d * 4.8 - vec3(0.4, 0.7, 0.2));
+
+        float galacticPlane = exp(-pow((d.y * 0.85 + d.x * 0.45) * 3.2, 2.0));
+        float dust = smoothstep(0.32, 0.78, n1 * 0.7 + n2 * 0.3);
+
+        vec3 deepVoid   = vec3(0.015, 0.022, 0.032);
+        vec3 tealNebula = vec3(0.04, 0.11, 0.14);
+        vec3 warmBand   = vec3(0.11, 0.08, 0.13);
+
+        vec3 color = deepVoid;
+        color += tealNebula * dust * (0.45 + galacticPlane * 0.75);
+        color += warmBand * smoothstep(0.45, 0.88, n2) * galacticPlane * 0.65;
+
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+    side: BackSide,
+    depthWrite: false,
+  });
+
+  return {
+    mesh: new Mesh(geometry, material),
+    geometry,
+    material,
+  };
+};
+
+const createStarField = (): StarField => {
+  const positions = new Float32Array(STAR_COUNT * 3);
+  const colors = new Float32Array(STAR_COUNT * 3);
+  const sizes = new Float32Array(STAR_COUNT);
+  const palette = [
+    [0.92, 0.96, 1.0],
+    [0.64, 0.82, 1.0],
+    [1.0, 0.86, 0.68],
+    [0.74, 0.95, 0.9],
+  ] as const;
+
+  for (let index = 0; index < STAR_COUNT; index += 1) {
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    do {
+      x = (Math.random() * 2 - 1) * STAR_BOUND;
+      y = (Math.random() * 2 - 1) * STAR_BOUND;
+      z = (Math.random() * 2 - 1) * STAR_BOUND;
+    } while (x * x + y * y < 28 * 28);
+
+    positions.set([x, y, z], index * 3);
+    const color = palette[Math.floor(Math.random() * palette.length)];
+    colors.set(color, index * 3);
+    sizes[index] = 0.75 + Math.pow(Math.random(), 2.4) * 2.1;
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('aSize', new Float32BufferAttribute(sizes, 1));
+
+  const material = new ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uBound: { value: STAR_BOUND },
+      uSpeed: { value: STAR_TRAVEL_SPEED },
+    },
+    vertexShader: `
+      attribute vec3 color;
+      attribute float aSize;
+      uniform float uTime;
+      uniform float uBound;
+      uniform float uSpeed;
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        vec3 pos = position;
+        float span = uBound * 2.0;
+        pos.z = mod(pos.z - uTime * uSpeed + uBound, span) - uBound;
+
+        vec4 viewPosition = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * viewPosition;
+
+        float depth = max(-viewPosition.z, 1.0);
+        float seed = position.x * 0.041 + position.y * 0.029 + position.z * 0.037;
+        float twinkle = 0.78 + 0.22 * sin(uTime * 1.8 + seed);
+
+        float edgeFade = 1.0 - smoothstep(uBound * 0.72, uBound, abs(pos.z));
+        vAlpha = twinkle * edgeFade;
+        vColor = color;
+
+        gl_PointSize = clamp((240.0 * aSize) / depth, 1.0, 4.5);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        float dist = length(gl_PointCoord - vec2(0.5)) * 2.0;
+        if (dist > 1.0) discard;
+
+        float core = pow(1.0 - dist, 2.2);
+        gl_FragColor = vec4(vColor * (1.1 + core * 0.4), core * vAlpha);
+      }
+    `,
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+  });
+
+  return {
+    points: new Points(geometry, material),
+    geometry,
+    material,
+  };
+};
+
+export const mountSpaceViewport = (
+  container: HTMLElement,
+  status: HTMLElement,
+): SpaceViewportHandle => {
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute(
+    'aria-label',
+    '지구2호 3D 관측 뷰포트. 드래그로 회전, 스크롤로 확대, 더블클릭으로 시점을 초기화합니다.',
+  );
+  canvas.setAttribute('tabindex', '0');
+  canvas.style.imageRendering = 'auto';
+  canvas.style.touchAction = 'none';
+
+  const previousContainerPosition = container.style.position;
+  container.style.position = 'relative';
+
+  const previewBar = document.createElement('div');
+  previewBar.setAttribute('aria-label', '천체 평가 프리뷰');
+  previewBar.setAttribute('role', 'group');
+  Object.assign(previewBar.style, {
+    position: 'absolute',
+    top: '6px',
+    left: '6px',
+    zIndex: '2',
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '4px',
+    maxWidth: 'calc(100% - 12px)',
+    padding: '4px',
+    border: '1px solid rgba(150, 185, 175, 0.3)',
+    background: 'rgba(6, 10, 14, 0.78)',
+    backdropFilter: 'blur(3px)',
+  });
+
+  for (const option of PREVIEW_OPTIONS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = option.label;
+    button.dataset.preview = option.id;
+    button.setAttribute('aria-pressed', String(option.id === 'ship'));
+    Object.assign(button.style, {
+      border: '1px solid rgba(160, 195, 185, 0.35)',
+      borderRadius: '0',
+      background:
+        option.id === 'ship' ? 'rgba(95, 165, 148, 0.42)' : 'rgba(12, 18, 24, 0.88)',
+      color: '#e2ece8',
+      padding: '4px 6px',
+      font: '10px/1.3 monospace',
+      cursor: 'pointer',
+      whiteSpace: 'nowrap',
+    });
+    previewBar.append(button);
+  }
+  container.replaceChildren(canvas, previewBar);
+
+  const renderer = new WebGLRenderer({
+    canvas,
+    antialias: false,
+    powerPreference: 'low-power',
+    stencil: false,
+  });
+  renderer.setPixelRatio(1);
+  renderer.setSize(1, 1, false);
+  renderer.setClearColor(0x04070b);
+
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(46, 1, 0.1, 1_200);
+  camera.position.set(...DEFAULT_CAMERA_POS);
+
+  const hemisphereLight = new HemisphereLight(0xb8d8f8, 0x222933, 1.15);
+  const keyLight = new DirectionalLight(0xfff1dc, 2.5);
+  keyLight.position.set(6, 7, 5);
+  const rimLight = new DirectionalLight(0x4ea8de, 1.15);
+  rimLight.position.set(-6, -3, -6);
+  scene.add(hemisphereLight, keyLight, rimLight);
+
+  const nebula = createNebulaBackdrop();
+  const stars = createStarField();
+  scene.add(nebula.mesh, stars.points);
+
+  let disposed = false;
+  let ship: GridRenderer | null = null;
+  let requestedModuleCount = 2;
+  let activePreview: PreviewId = 'ship';
+  let activeCelestial: UpdatableCelestial | null = null;
+  let controls: OrbitControlsType | null = null;
+
+  let frameId: number | null = null;
+  let userPaused = false;
+  let visible = true;
+  let previousFrameTime = 0;
+
+  const celestialObjects = new Map<CelestialId, UpdatableCelestial>();
+  const loadingCelestials = new Map<CelestialId, Promise<UpdatableCelestial | null>>();
+
+  const render = (): void => {
+    renderer.render(scene, camera);
+  };
+
+  const updateStatus = (): void => {
+    status.textContent = !visible
+      ? '관제 전용'
+      : userPaused
+        ? '관측 중단'
+        : document.visibilityState === 'hidden'
+          ? '탭 비활성'
+          : '관측 중';
+  };
+
+  const resetCamera = (): void => {
+    camera.position.set(...DEFAULT_CAMERA_POS);
+    if (controls) {
+      controls.target.set(0, 0, 0);
+      controls.update();
+    } else {
+      camera.lookAt(0, 0, 0);
+    }
+    if (userPaused && visible && !disposed) render();
+  };
+
+  const createCelestial = async (id: CelestialId): Promise<UpdatableCelestial> => {
+    if (id === 'star') {
+      const { StarObject } = await import('./celestials/StarObject');
+      return new StarObject();
+    }
+    if (id === 'neutron-star') {
+      const { NeutronStarObject } = await import('./celestials/NeutronStarObject');
+      return new NeutronStarObject();
+    }
+    if (id === 'black-hole') {
+      const { BlackHoleObject } = await import('./celestials/BlackHoleObject');
+      return new BlackHoleObject();
+    }
+    if (id === 'starn') {
+      const { StarnObject } = await import('./celestials/StarnObject');
+      return new StarnObject();
+    }
+    const { GasGiantObject } = await import('./celestials/GasGiantObject');
+    return new GasGiantObject();
+  };
+
+  const loadCelestial = (id: CelestialId): Promise<UpdatableCelestial | null> => {
+    const existing = celestialObjects.get(id);
+    if (existing) return Promise.resolve(existing);
+
+    const pending = loadingCelestials.get(id);
+    if (pending) return pending;
+
+    const loading = createCelestial(id)
+      .then((celestial) => {
+        if (disposed) {
+          celestial.dispose();
+          return null;
+        }
+        celestial.visible = false;
+        celestialObjects.set(id, celestial);
+        scene.add(celestial);
+        return celestial;
+      })
+      .finally(() => loadingCelestials.delete(id));
+
+    loadingCelestials.set(id, loading);
+    return loading;
+  };
+
+  const selectPreview = (previewId: PreviewId): void => {
+    activePreview = previewId;
+    const buttonNodes = previewBar.querySelectorAll<HTMLButtonElement>('[data-preview]');
+    buttonNodes.forEach((button) => {
+      const selected = button.dataset.preview === previewId;
+      button.setAttribute('aria-pressed', String(selected));
+      button.style.background = selected
+        ? 'rgba(95, 165, 148, 0.42)'
+        : 'rgba(12, 18, 24, 0.88)';
+    });
+
+    if (ship) ship.group.visible = previewId === 'ship';
+    for (const celestial of celestialObjects.values()) {
+      celestial.visible = false;
+    }
+    activeCelestial = null;
+
+    if (previewId === 'ship') {
+      updateStatus();
+      render();
+      return;
+    }
+
+    const celestialId: CelestialId =
+      previewId === 'starn-shell' ||
+      previewId === 'starn-peeled' ||
+      previewId === 'starn-white'
+        ? 'starn'
+        : previewId;
+
+    status.textContent = '천체 프리뷰 로딩 중';
+    void loadCelestial(celestialId)
+      .then((celestial) => {
+        if (!celestial || disposed || activePreview !== previewId) return;
+
+        if (celestialId === 'starn') {
+          const starn = celestial as StarnObject;
+          const ratio =
+            previewId === 'starn-white'
+              ? 1
+              : previewId === 'starn-peeled'
+                ? 0.42
+                : 0;
+          starn.setBreakRatio(ratio);
+        }
+
+        celestial.visible = true;
+        activeCelestial = celestial;
+        updateStatus();
+        render();
+      })
+      .catch((error: unknown) => {
+        if (activePreview !== previewId) return;
+        status.textContent = `천체 프리뷰 로드 실패: ${
+          error instanceof Error ? error.message : '알 수 없는 오류'
+        }`;
+      });
+  };
+
+  const handlePreviewClick = (event: MouseEvent): void => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = target.closest<HTMLButtonElement>('[data-preview]');
+    const previewId = button?.dataset.preview as PreviewId | undefined;
+    if (previewId && PREVIEW_OPTIONS.some((option) => option.id === previewId)) {
+      selectPreview(previewId);
+    }
+  };
+  previewBar.addEventListener('click', handlePreviewClick);
+  canvas.addEventListener('dblclick', resetCamera);
+
+  const handleControlsChange = (): void => {
+    if (userPaused && visible && !disposed) render();
+  };
+
+  const animate = (now: number): void => {
+    frameId = null;
+    if (disposed || !visible || userPaused || document.visibilityState === 'hidden') return;
+
+    const elapsedSeconds =
+      previousFrameTime === 0 ? 0 : Math.min((now - previousFrameTime) / 1_000, 0.05);
+    previousFrameTime = now;
+
+    const totalSeconds = now / 1_000;
+    nebula.material.uniforms.uTime.value = totalSeconds;
+    stars.material.uniforms.uTime.value = totalSeconds;
+    if (activePreview === 'ship') ship?.update(totalSeconds);
+    activeCelestial?.update(elapsedSeconds, totalSeconds, camera);
+    controls?.update();
+    render();
+    frameId = window.requestAnimationFrame(animate);
+  };
+
+  const stopLoop = (): void => {
+    if (frameId === null) return;
+    window.cancelAnimationFrame(frameId);
+    frameId = null;
+    previousFrameTime = 0;
+  };
+
+  const syncLoop = (): void => {
+    const shouldRun =
+      !disposed && visible && !userPaused && document.visibilityState !== 'hidden';
+    if (!shouldRun) {
+      stopLoop();
+      updateStatus();
+      return;
+    }
+
+    status.textContent = '관측 중';
+    if (frameId === null) frameId = window.requestAnimationFrame(animate);
+  };
+
+  const resize = (): void => {
+    const bounds = container.getBoundingClientRect();
+    const width = Math.max(1, Math.round(bounds.width));
+    const height = Math.max(1, Math.round(bounds.height));
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    controls?.update();
+    if (userPaused || !visible || document.visibilityState === 'hidden') render();
+  };
+
+  const resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(container);
+  const handleVisibilityChange = (): void => syncLoop();
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  syncLoop();
+  resize();
+
+  void import('./GridRenderer')
+    .then(({ GridRenderer: ShipRenderer }) => {
+      if (disposed) return;
+      ship = new ShipRenderer(scene);
+      ship.setModuleCount(requestedModuleCount);
+      ship.group.visible = activePreview === 'ship';
+      render();
+    })
+    .catch((error: unknown) => {
+      if (activePreview !== 'ship') return;
+      status.textContent = `개척선 프리뷰 로드 실패: ${
+        error instanceof Error ? error.message : '알 수 없는 오류'
+      }`;
+    });
+
+  void import('three/addons/controls/OrbitControls.js')
+    .then(({ OrbitControls }) => {
+      if (disposed) return;
+      controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.065;
+      controls.enableZoom = true;
+      controls.minDistance = 3.2;
+      controls.maxDistance = 36;
+      controls.minPolarAngle = 0.08;
+      controls.maxPolarAngle = Math.PI - 0.08;
+      controls.target.set(0, 0, 0);
+      controls.addEventListener('change', handleControlsChange);
+      controls.update();
+      render();
+    })
+    .catch((error: unknown) => {
+      status.textContent = `카메라 조작을 초기화하지 못했습니다: ${
+        error instanceof Error ? error.message : '알 수 없는 오류'
+      }`;
+    });
+
+  return {
+    toggleObservation: () => {
+      userPaused = !userPaused;
+      syncLoop();
+      if (userPaused && visible) render();
+      return userPaused;
+    },
+    setVisible: (nextVisible) => {
+      if (visible === nextVisible) return;
+      visible = nextVisible;
+      if (visible) resize();
+      syncLoop();
+    },
+    setModuleCount: (count) => {
+      requestedModuleCount = count;
+      ship?.setModuleCount(count);
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      stopLoop();
+      resizeObserver.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      controls?.removeEventListener('change', handleControlsChange);
+      controls?.dispose();
+      ship?.dispose();
+      celestialObjects.forEach((celestial) => celestial.dispose());
+      nebula.geometry.dispose();
+      nebula.material.dispose();
+      stars.geometry.dispose();
+      stars.material.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      previewBar.removeEventListener('click', handlePreviewClick);
+      canvas.removeEventListener('dblclick', resetCamera);
+      previewBar.remove();
+      canvas.remove();
+      container.style.position = previousContainerPosition;
+    },
+  };
+};
+</file>
+
+<file path="src/sim/archive.ts">
+import type { ArchiveEntryDefinition } from './progression';
+
+export type ArchiveSource = 'probe' | 'farewell-beacon';
+
+export type ArchiveRecord = ArchiveEntryDefinition & {
+  source: ArchiveSource;
+  fragments: readonly string[];
+  requiredTechnologyId?: string;
+};
+
+export type LanguageLearningState = {
+  discoveredRecordIds: readonly string[];
+  decodedRecordIds: readonly string[];
+  learningProgress: number;
+};
+
+// TODO: Add sparse archive records; the farewell beacon begins fragmented.
+export const ARCHIVE_RECORDS: readonly ArchiveRecord[] = [];
+
+// TODO: Define how the onboard AI learns the universal language and decodes fragments.
+// Keep records discoverable non-linearly; do not make an external model call required.
+</file>
+
+<file path="src/sim/engine.ts">
+import Decimal from 'break_eternity.js';
+import {
+  canProcessRecipe,
+  normalizeShares,
+  processRecipeWork,
+  RECIPES,
+} from './recipes';
+import type { GameState, RecipeId, ResourceId } from './state';
+import { RESOURCE_IDS } from './state';
+
+const OVERFLOW_ENERGY_PER_UNIT = new Decimal(0.1);
+const OVERFLOW_PROPELLANT_PER_UNIT = new Decimal(0.05);
+
+const addMinedResources = (state: GameState, elapsedSeconds: number): void => {
+  for (const id of RESOURCE_IDS) {
+    const mined = state.miningRatesPerSecond[id].mul(elapsedSeconds);
+    if (mined.lte(0)) continue;
+
+    const room = state.storageCapacity.minus(state.resources[id]).max(0);
+    const stored = Decimal.min(room, mined);
+    const overflow = mined.minus(stored);
+    state.resources[id] = state.resources[id].plus(stored);
+
+    if (overflow.gt(0)) {
+      state.resources.auxiliaryEnergy = state.resources.auxiliaryEnergy.plus(
+        overflow.mul(OVERFLOW_ENERGY_PER_UNIT),
+      );
+      state.resources.propellant = state.resources.propellant.plus(
+        overflow.mul(OVERFLOW_PROPELLANT_PER_UNIT),
+      );
+    }
+  }
+};
+
+const runRefineries = (state: GameState, elapsedSeconds: number): void => {
+  const weights = normalizeShares(state.refineryShares);
+  const activeRecipes = RECIPES.filter((recipe) => (weights.get(recipe.id) ?? 0) > 0);
+  if (activeRecipes.length === 0) {
+    state.totalPowerDemandMW = new Decimal(0);
+    state.operationSpeed = 1;
+    return;
+  }
+
+  const demand = activeRecipes.reduce(
+    (sum, recipe) =>
+      sum.plus(new Decimal(recipe.powerMW).mul(weights.get(recipe.id) ?? 0)),
+    new Decimal(0),
+  );
+  state.totalPowerDemandMW = demand;
+  state.operationSpeed = demand.lte(0)
+    ? 1
+    : Decimal.min(1, state.powerOutputMW.div(demand)).toNumber();
+
+  const totalWork = elapsedSeconds * state.operationSpeed;
+  let blockedWork = 0;
+  for (const recipe of activeRecipes) {
+    const requested = totalWork * (weights.get(recipe.id) ?? 0);
+    blockedWork += requested - processRecipeWork(state, recipe, requested);
+  }
+
+  for (let pass = 0; pass < RECIPES.length && blockedWork > 1e-9; pass += 1) {
+    const eligible = activeRecipes.filter(
+      (recipe) =>
+        (weights.get(recipe.id) ?? 0) > 0 &&
+        canProcessRecipe(state, recipe),
+    );
+    const eligibleWeight = eligible.reduce(
+      (sum, recipe) => sum + (weights.get(recipe.id) ?? 0),
+      0,
+    );
+    if (eligibleWeight === 0) break;
+
+    let remainingWork = blockedWork;
+    for (const recipe of eligible) {
+      const requested = blockedWork * (weights.get(recipe.id) ?? 0) / eligibleWeight;
+      const completed = processRecipeWork(state, recipe, requested);
+      remainingWork -= completed;
+    }
+    if (remainingWork >= blockedWork - 1e-9) break;
+    blockedWork = Math.max(0, remainingWork);
+  }
+};
+
+export const tick = (state: GameState, elapsedSeconds: number): void => {
+  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0) return;
+  addMinedResources(state, elapsedSeconds);
+  runRefineries(state, elapsedSeconds);
+  state.gameTimeSeconds += elapsedSeconds;
+};
+
+export const setRefineryShare = (
+  state: GameState,
+  recipeId: RecipeId,
+  share: number,
+): void => {
+  if (!Number.isFinite(share)) {
+    throw new RangeError('정제 배분 값은 유한한 숫자여야 합니다.');
+  }
+  state.refineryShares[recipeId] = Math.min(100, Math.max(0, share));
+};
+
+export const getOperationSpeed = (state: GameState): number =>
+  Math.min(1, Math.max(0, state.operationSpeed));
+
+export const getStoredResourceTotal = (state: GameState): Decimal =>
+  RESOURCE_IDS.reduce((sum, id) => sum.plus(state.resources[id]), new Decimal(0));
+</file>
+
+<file path="src/sim/exploration.ts">
+export const EXPLORATION_ZONES = [
+  { id: 'interstellar-void', name: '성간 공허' },
+  { id: 'nebula-gas', name: '성운 가스 지대' },
+  { id: 'debris-belt', name: '고대 잔해 벨트' },
+  { id: 'gravity-anomaly', name: '중력 이상 지대' },
+  { id: 'starn-outskirts', name: '스타른 외곽' },
+  { id: 'starn-interior', name: '스타른 백색 공간' },
+] as const;
+
+export type ExplorationZoneId = (typeof EXPLORATION_ZONES)[number]['id'];
+export type ExpeditionStatus = 'ready' | 'traveling' | 'complete';
+
+export type Expedition = {
+  id: string;
+  zoneId: ExplorationZoneId;
+  status: ExpeditionStatus;
+  startedAtSeconds: number;
+  durationSeconds: number;
+};
+
+export type BeaconSite = {
+  id: string;
+  zoneId: ExplorationZoneId;
+  recovered: boolean;
+  capsuleIds: readonly string[];
+};
+
+export type SpaceEncounter = {
+  id: string;
+  zoneId: ExplorationZoneId;
+  resultId: string;
+};
+
+// TODO: Add scan signals, beacon coordinates, and encounter definitions.
+export const BEACON_SITES: readonly BeaconSite[] = [];
+export const SPACE_ENCOUNTERS: readonly SpaceEncounter[] = [];
+
+// TODO: Implement scan, expedition dispatch, and reward resolution.
+// Keep encounters non-destructive; expeditions do not lose ships or resources.
+</file>
+
+<file path="src/sim/physicsTuning.ts">
+import type { ResourceId } from './state';
+
+export const TUNING_PARAMETERS = [
+  { id: 'light-speed-limit', name: '광속 상한', location: 'propulsion' },
+  { id: 'energy-conversion', name: '에너지 변환율', location: 'reactor' },
+  { id: 'planck-length', name: '플랑크 길이', location: 'research' },
+  { id: 'time-density', name: '시간 밀도', location: 'computing' },
+] as const;
+
+export type TuningParameterId = (typeof TUNING_PARAMETERS)[number]['id'];
+export type TuningLocation = (typeof TUNING_PARAMETERS)[number]['location'];
+
+export type TuningAllocation = {
+  parameterId: TuningParameterId;
+  location: TuningLocation;
+  level: number;
+  resourceCost: Partial<Record<ResourceId, string>>;
+};
+
+export type PhysicsTuningState = {
+  allocations: readonly TuningAllocation[];
+};
+
+// TODO: Gate tuning behind Starn research and high-purity Darin.
+// TODO: Define tuning costs and effects; keep changes local to the selected system.
+</file>
+
+<file path="src/sim/progression.ts">
+export const EVOLUTION_STAGES = [
+  { id: 'colony-ship', name: '개척선 지구2호' },
+  { id: 'megastructure', name: '메가스트럭처' },
+  { id: 'artificial-planet', name: '인공 행성' },
+  { id: 'planet-village', name: '행성촌' },
+  { id: 'planetary-system', name: '행성계' },
+] as const;
+
+export const EXPERT_SPECIALTIES = [
+  'engineering',
+  'astronomy',
+  'mining',
+  'refining',
+  'computing',
+  'ecology',
+] as const;
+
+export type EvolutionStageId = (typeof EVOLUTION_STAGES)[number]['id'];
+export type ExpertSpecialty = (typeof EXPERT_SPECIALTIES)[number];
+export type OpeningSceneId = 1 | 2 | 3 | 4 | 5;
+
+export type OpeningSceneDefinition = {
+  id: OpeningSceneId;
+  title: string;
+  narration: string;
+  advancesOnPlayerAction: boolean;
+};
+
+export type ExpertDefinition = {
+  id: string;
+  specialty: ExpertSpecialty;
+  unlockRequirement?: string;
+};
+
+export type ArchiveEntryDefinition = {
+  id: string;
+  title: string;
+  unlockRequirement: string;
+};
+
+export type ProgressionState = {
+  openingScene: OpeningSceneId | null;
+  hasLaunched: boolean;
+  awakenedExperts: string[];
+  decodedArchives: string[];
+  evolutionStage: EvolutionStageId;
+};
+
+// TODO: Fill the five opening scenes and connect the launch action.
+export const OPENING_SCENES: readonly OpeningSceneDefinition[] = [];
+
+// TODO: Define the sequential expert unlocks and their system introductions.
+export const EXPERTS: readonly ExpertDefinition[] = [];
+
+// TODO: Add non-linear archive entries and their exploration/research gates.
+export const ARCHIVE_ENTRIES: readonly ArchiveEntryDefinition[] = [];
+
+// TODO: Implement progression transitions without failure or destructive penalties.
+</file>
+
+<file path="src/sim/recipes.ts">
+import Decimal from 'break_eternity.js';
+import type { GameState, RecipeId, ResourceId } from './state';
+
+export type Recipe = {
+  id: RecipeId;
+  name: string;
+  inputs: Partial<Record<ResourceId, number>>;
+  outputs: Partial<Record<ResourceId, number>>;
+  powerMW: number;
+};
+
+export const RECIPES: readonly Recipe[] = [
+  {
+    id: 'basicCasting',
+    name: '기초 주조',
+    inputs: { interstellarDebris: 10 },
+    outputs: { basicStructure: 5 },
+    powerMW: 10,
+  },
+  {
+    id: 'hydrogenEnrichment',
+    name: '수소 동위원소 농축',
+    inputs: { hydrogen: 20 },
+    outputs: { enrichedFuel: 4 },
+    powerMW: 15,
+  },
+  {
+    id: 'superconductorRefining',
+    name: '초전도 정련',
+    inputs: { interstellarDebris: 15, rareOre: 5 },
+    outputs: { superconductors: 2 },
+    powerMW: 40,
+  },
+  {
+    id: 'computeCoreAssembly',
+    name: '연산 코어 조립',
+    inputs: { superconductors: 4, volatileIce: 10 },
+    outputs: { computeCoreParts: 1 },
+    powerMW: 120,
+  },
+  {
+    id: 'metamaterialSynthesis',
+    name: '메타물질·반물질 합성',
+    inputs: { superconductors: 5 },
+    outputs: { metamaterialHull: 2, antimatterCapsules: 1 },
+    powerMW: 500,
+  },
+  {
+    id: 'spacetimeConversion',
+    name: '시공간 복합재 변환',
+    inputs: { degenerateMatter: 5, exoticParticles: 2, darin: 1 },
+    outputs: { spacetimeComposite: 1 },
+    powerMW: 2_500,
+  },
+];
+
+export const normalizeShares = (
+  shares: Record<RecipeId, number>,
+): Map<RecipeId, number> => {
+  const validShares = RECIPES.map((recipe) =>
+    Number.isFinite(shares[recipe.id]) ? Math.max(0, shares[recipe.id]) : 0,
+  );
+  const total = validShares.reduce((sum, share) => sum + share, 0);
+  return new Map(
+    RECIPES.map((recipe, index) => [
+      recipe.id,
+      total === 0 ? 0 : validShares[index] / total,
+    ]),
+  );
+};
+
+const maximumAffordableBatches = (
+  state: GameState,
+  recipe: Recipe,
+): Decimal => {
+  let maximum: Decimal | undefined;
+
+  for (const [resourceId, amount] of Object.entries(recipe.inputs)) {
+    const available = state.resources[resourceId as ResourceId].div(amount);
+    maximum = maximum === undefined ? available : Decimal.min(maximum, available);
+  }
+
+  for (const [resourceId, amount] of Object.entries(recipe.outputs)) {
+    const room = state.storageCapacity
+      .minus(state.resources[resourceId as ResourceId])
+      .max(0)
+      .div(amount);
+    maximum = maximum === undefined ? room : Decimal.min(maximum, room);
+  }
+
+  return maximum ?? new Decimal(0);
+};
+
+export const canProcessRecipe = (state: GameState, recipe: Recipe): boolean =>
+  maximumAffordableBatches(state, recipe).gt(0);
+
+export const processRecipeWork = (
+  state: GameState,
+  recipe: Recipe,
+  requestedBatches: number,
+): number => {
+  if (requestedBatches <= 0) return 0;
+  const batches = Decimal.min(
+    new Decimal(requestedBatches),
+    maximumAffordableBatches(state, recipe),
+  ).toNumber();
+  if (!Number.isFinite(batches) || batches <= 0) return 0;
+
+  for (const [resourceId, amount] of Object.entries(recipe.inputs)) {
+    const id = resourceId as ResourceId;
+    state.resources[id] = state.resources[id].minus(new Decimal(amount).mul(batches));
+  }
+  for (const [resourceId, amount] of Object.entries(recipe.outputs)) {
+    const id = resourceId as ResourceId;
+    state.resources[id] = state.resources[id].plus(new Decimal(amount).mul(batches));
+  }
+
+  return batches;
+};
+</file>
+
+<file path="src/sim/save.ts">
+import Decimal from 'break_eternity.js';
+import { compressToBase64, decompressFromBase64 } from 'lz-string';
+import { tick } from './engine';
+import {
+  createInitialState,
+  RECIPE_IDS,
+  RESOURCE_IDS,
+  type GameState,
+  type RecipeId,
+  type ResourceId,
+} from './state';
+
+const SAVE_VERSION = 1;
+
+type SaveData = {
+  version: number;
+  resources: Record<ResourceId, string>;
+  refineryShares: Record<RecipeId, number>;
+  gameTimeSeconds: number;
+  savedAtMs: number;
+};
+
+export const serializeGame = (state: GameState, savedAtMs = Date.now()): string => {
+  const data: SaveData = {
+    version: SAVE_VERSION,
+    resources: Object.fromEntries(
+      RESOURCE_IDS.map((id) => [id, state.resources[id].toString()]),
+    ) as Record<ResourceId, string>,
+    refineryShares: { ...state.refineryShares },
+    gameTimeSeconds: state.gameTimeSeconds,
+    savedAtMs,
+  };
+  return compressToBase64(JSON.stringify(data));
+};
+
+const parseDecimal = (value: unknown, field: string): Decimal => {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error(`저장 데이터의 ${field} 값이 올바르지 않습니다.`);
+  }
+  const decimal = new Decimal(value);
+  if (/nan|infinity/i.test(decimal.toString())) {
+    throw new Error(`저장 데이터의 ${field} 값이 유효한 수가 아닙니다.`);
+  }
+  return decimal;
+};
+
+export const deserializeGame = (save: string): GameState => {
+  const json = decompressFromBase64(save);
+  if (json === null) throw new Error('압축 저장 문자열을 해제할 수 없습니다.');
+  const parsed: unknown = JSON.parse(json);
+  if (typeof parsed !== 'object' || parsed === null) {
+    throw new Error('저장 데이터 형식이 올바르지 않습니다.');
+  }
+
+  const data = parsed as Partial<SaveData>;
+  if (data.version !== SAVE_VERSION || typeof data.resources !== 'object' || data.resources === null) {
+    throw new Error('지원하지 않거나 손상된 저장 데이터입니다.');
+  }
+  if (
+    typeof data.refineryShares !== 'object' ||
+    data.refineryShares === null ||
+    typeof data.gameTimeSeconds !== 'number' ||
+    !Number.isFinite(data.gameTimeSeconds) ||
+    data.gameTimeSeconds < 0 ||
+    typeof data.savedAtMs !== 'number' ||
+    !Number.isFinite(data.savedAtMs) ||
+    data.savedAtMs < 0
+  ) {
+    throw new Error('저장 데이터의 진행 정보가 올바르지 않습니다.');
+  }
+
+  const state = createInitialState(data.savedAtMs);
+  for (const id of RESOURCE_IDS) {
+    state.resources[id] = parseDecimal(data.resources[id], `resources.${id}`);
+  }
+  for (const id of RECIPE_IDS) {
+    const share = data.refineryShares[id];
+    if (typeof share !== 'number' || !Number.isFinite(share) || share < 0 || share > 100) {
+      throw new Error(`저장 데이터의 refineryShares.${id} 값이 올바르지 않습니다.`);
+    }
+    state.refineryShares[id] = share;
+  }
+
+  state.gameTimeSeconds = data.gameTimeSeconds;
+  state.lastUpdatedAtMs = data.savedAtMs;
+  return state;
+};
+
+export const applyOfflineProgress = (
+  state: GameState,
+  now = Date.now(),
+): number => {
+  if (!Number.isFinite(now) || now < state.lastUpdatedAtMs) {
+    throw new RangeError('현재 시각은 저장 시각 이후여야 합니다.');
+  }
+  const elapsedSeconds = (now - state.lastUpdatedAtMs) / 1_000;
+  tick(state, elapsedSeconds);
+  state.lastUpdatedAtMs = now;
+  return elapsedSeconds;
+};
+</file>
+
+<file path="src/sim/state.ts">
+import Decimal from 'break_eternity.js';
+
+export const RESOURCE_IDS = [
+  'hydrogen',
+  'interstellarDebris',
+  'rareOre',
+  'volatileIce',
+  'cultureData',
+  'alienHardDrive',
+  'darin',
+  'basicStructure',
+  'enrichedFuel',
+  'superconductors',
+  'computeCoreParts',
+  'metamaterialHull',
+  'antimatterCapsules',
+  'degenerateMatter',
+  'exoticParticles',
+  'spacetimeComposite',
+  'auxiliaryEnergy',
+  'propellant',
+] as const;
+
+export type ResourceId = (typeof RESOURCE_IDS)[number];
+
+export const RECIPE_IDS = [
+  'basicCasting',
+  'hydrogenEnrichment',
+  'superconductorRefining',
+  'computeCoreAssembly',
+  'metamaterialSynthesis',
+  'spacetimeConversion',
+] as const;
+
+export type RecipeId = (typeof RECIPE_IDS)[number];
+
+export type GameState = {
+  resources: Record<ResourceId, Decimal>;
+  refineryShares: Record<RecipeId, number>;
+  miningRatesPerSecond: Record<ResourceId, Decimal>;
+  storageCapacity: Decimal;
+  powerOutputMW: Decimal;
+  totalPowerDemandMW: Decimal;
+  operationSpeed: number;
+  gameTimeSeconds: number;
+  lastUpdatedAtMs: number;
+};
+
+export const createInitialState = (now = Date.now()): GameState => {
+  const resources = Object.fromEntries(
+    RESOURCE_IDS.map((id) => [id, new Decimal(0)]),
+  ) as Record<ResourceId, Decimal>;
+
+  Object.assign(resources, {
+    hydrogen: new Decimal(120),
+    interstellarDebris: new Decimal(100),
+    rareOre: new Decimal(24),
+    volatileIce: new Decimal(36),
+    cultureData: new Decimal(5),
+    alienHardDrive: new Decimal(1),
+    basicStructure: new Decimal(0),
+    enrichedFuel: new Decimal(0),
+    superconductors: new Decimal(0),
+    computeCoreParts: new Decimal(0),
+  });
+
+  const miningRatesPerSecond = Object.fromEntries(
+    RESOURCE_IDS.map((id) => [id, new Decimal(0)]),
+  ) as Record<ResourceId, Decimal>;
+  Object.assign(miningRatesPerSecond, {
+    hydrogen: new Decimal(2.5),
+    interstellarDebris: new Decimal(1.5),
+    rareOre: new Decimal(0.25),
+    volatileIce: new Decimal(0.3),
+    cultureData: new Decimal(0.02),
+    alienHardDrive: new Decimal(0.001),
+    darin: new Decimal(0.0001),
+  });
+
+  return {
+    resources,
+    refineryShares: {
+      basicCasting: 40,
+      hydrogenEnrichment: 20,
+      superconductorRefining: 20,
+      computeCoreAssembly: 20,
+      metamaterialSynthesis: 0,
+      spacetimeConversion: 0,
+    },
+    miningRatesPerSecond,
+    storageCapacity: new Decimal(1_000),
+    powerOutputMW: new Decimal(80),
+    totalPowerDemandMW: new Decimal(0),
+    operationSpeed: 1,
+    gameTimeSeconds: 0,
+    lastUpdatedAtMs: now,
+  };
+};
+</file>
+
+<file path="src/sim/structures.ts">
+import type { TechRequirement } from './techTree';
+
+export const STRUCTURE_TYPES = [
+  { id: 'biodome', name: '바이오돔' },
+  { id: 'research-lab', name: '연구소' },
+  { id: 'data-center', name: '데이터센터' },
+  { id: 'reactor', name: '코어 발전소' },
+  { id: 'refinery', name: '정제소' },
+  { id: 'drone-hangar', name: '드론 격납고' },
+  { id: 'cargo-pod', name: '화물 포드' },
+  { id: 'gravity-plane-projector', name: '중력면 투사기' },
+] as const;
+
+export type StructureTypeId = (typeof STRUCTURE_TYPES)[number]['id'];
+export type GridCoordinate = readonly [x: number, y: number, z: number];
+
+export type StructureDefinition = {
+  id: StructureTypeId;
+  requirements: readonly TechRequirement[];
+  requiresSymmetricSlots: boolean;
+};
+
+export type StructurePlacement = {
+  id: string;
+  type: StructureTypeId;
+  position: GridCoordinate;
+};
+
+// TODO: Add per-structure requirements and progression data from the proposal.
+export const STRUCTURE_DEFINITIONS: readonly StructureDefinition[] = [];
+
+export type StructureLayout = {
+  placements: readonly StructurePlacement[];
+};
+
+// TODO: Validate occupied slots and the projector's symmetric placement rule.
+// Ordinary modules have no adjacency bonus and may be freely arranged.
+</file>
+
+<file path="src/sim/techTree.ts">
+import type { ResourceId } from './state';
+
+export const TECH_TREES = [
+  { id: 'propulsion-navigation', name: '추진·항법' },
+  { id: 'deep-space-observation', name: '심우주 관측·탐사' },
+  { id: 'mining-capture', name: '채굴·천체 자원 포집' },
+  { id: 'refining-materials', name: '정제·첨단 소재' },
+  { id: 'power-transmission', name: '코어 발전·송전' },
+  { id: 'drones-exploration', name: '드론·자율 탐사선' },
+  { id: 'computing-archive', name: '연산·외계 아카이브 해독' },
+  { id: 'ecology-biodomes', name: '폐쇄순환 생태·바이오돔' },
+  { id: 'megastructure-grid', name: '3D 그리드·메가스트럭처' },
+  { id: 'gravity-constants', name: '중력 제어·우주 상수 조율' },
+  { id: 'matter-storage', name: '물질 격납·아공간 저장소' },
+] as const;
+
+export type TechTreeId = (typeof TECH_TREES)[number]['id'];
+export type TechStage = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type TechMilestoneLevel = 10 | 25 | 50 | 100;
+
+export type TechRequirement =
+  | { kind: 'technology'; treeId: TechTreeId; stage: TechStage; level: number }
+  | { kind: 'archive'; archiveId: string }
+  | { kind: 'sample'; sampleId: string };
+
+export type TechNodeDefinition = {
+  id: string;
+  treeId: TechTreeId;
+  stage: TechStage;
+  name: string;
+  costs: Readonly<Partial<Record<ResourceId, string>>>;
+  powerDemandMW: string;
+  requirements: readonly TechRequirement[];
+  milestones: readonly {
+    level: TechMilestoneLevel;
+    description: string;
+  }[];
+};
+
+// TODO: Add the proposal's 9 stages, cross-tree gates, costs, and milestone perks.
+export const TECH_NODES: readonly TechNodeDefinition[] = [];
+
+// TODO: Implement node availability, level-up validation, and cost growth.
+</file>
+
+<file path="src/ui/hud.ts">
+import { RECIPES } from '../sim/recipes';
+import { RESOURCE_IDS, type GameState, type RecipeId, type ResourceId } from '../sim/state';
+
+const RESOURCE_LABELS: Record<ResourceId, string> = {
+  hydrogen: '수소',
+  interstellarDebris: '성간 잔해',
+  rareOre: '희귀 광석',
+  volatileIce: '휘발성 얼음',
+  cultureData: '문화 데이터',
+  alienHardDrive: '외계 하드디스크',
+  darin: '다린',
+  basicStructure: '기초 구조재',
+  enrichedFuel: '농축 핵융합 연료',
+  superconductors: '초전도 소자',
+  computeCoreParts: '연산 코어 부품',
+  metamaterialHull: '메타물질 외벽',
+  antimatterCapsules: '반물질 격리 캡슐',
+  degenerateMatter: '축퇴 물질',
+  exoticParticles: '특이입자',
+  spacetimeComposite: '시공간 복합재',
+  auxiliaryEnergy: '보조 에너지',
+  propellant: '추진 연료',
+};
+
+const formatNumber = (value: number): string =>
+  new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(value);
+
+const formatResource = (value: GameState['resources'][ResourceId]): string => {
+  if (value.lt(1_000_000_000)) return formatNumber(value.toNumber());
+  return value.toString();
+};
+
+export type HudActions = {
+  onShareChange: (recipeId: RecipeId, value: number) => void;
+  onImport: (save: string) => void;
+  onExport: () => string;
+  onSave: () => void;
+  onToggleObservation: () => boolean;
+  onToggleViewport: (visible: boolean) => void;
+};
+
+export const mountHud = (
+  root: HTMLElement,
+  state: GameState,
+  actions: HudActions,
+): (() => void) => {
+  root.innerHTML = `
+    <header class="topbar">
+      <a class="brand" href="#overview">지구2호</a>
+      <nav aria-label="주 메뉴">
+        <a href="#overview">현황</a>
+        <a href="#resources">자원</a>
+        <a href="#refinery">정제</a>
+        <button type="button" class="view-toggle" data-viewport-toggle aria-pressed="false">관제 전용</button>
+        <details class="record-menu">
+          <summary>기록</summary>
+          <div class="record-panel">
+            <label class="save-label" for="save-code">저장 문자열</label>
+            <textarea id="save-code" rows="4" spellcheck="false"></textarea>
+            <div class="save-actions">
+              <button type="button" data-save>현재 저장</button>
+              <button type="button" class="secondary" data-export>문자열 내보내기</button>
+              <button type="button" class="secondary" data-import>문자열 불러오기</button>
+            </div>
+            <p data-save-status role="status" aria-live="polite"></p>
+          </div>
+        </details>
+      </nav>
+    </header>
+    <main class="control-room">
+      <h1>관제 현황</h1>
+      <div class="station-grid" data-station-grid>
+        <aside class="left-rail">
+          <section id="overview" class="panel power-panel" aria-label="함선 전력 상태">
+            <div class="section-heading"><h2>코어 출력</h2><b class="power-value"><span data-power></span> MW</b></div>
+            <p class="subtle">요구 부하 <span data-demand></span> MW</p>
+            <div class="meter"><span data-power-meter></span></div>
+            <p class="speed-label">전체 생산 가동률 <b data-speed></b></p>
+          </section>
+          <section id="resources" class="panel resource-panel">
+            <div class="section-heading">
+              <h2>자원</h2>
+              <span class="capacity">한계 <b data-capacity></b></span>
+            </div>
+            <div class="resource-list" data-resources></div>
+          </section>
+        </aside>
+        <section class="panel viewport-panel" aria-label="3D 관측창">
+          <div class="viewport-heading">
+            <h2>지구2호 외부 관측</h2>
+            <span data-viewport-status>관측 중</span>
+          </div>
+          <div class="viewport-container" data-viewport></div>
+          <div class="viewport-controls">
+            <p class="subtle">항해 경과 <b data-game-time></b></p>
+            <button type="button" class="secondary" data-observation-toggle aria-pressed="false">저전력 관측 중단</button>
+          </div>
+        </section>
+        <aside class="right-rail">
+          <section id="refinery" class="panel refinery-panel">
+            <div class="section-heading"><h2>정제 라인 배분</h2></div>
+            <p class="hint">가중치에 따라 생산 역량을 나눕니다. 막힌 라인의 여력은 가능한 다른 라인으로 자동 이관됩니다.</p>
+            <div class="recipe-list" data-recipes></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  `;
+
+  const resourceContainer = root.querySelector<HTMLElement>('[data-resources]');
+  const recipeContainer = root.querySelector<HTMLElement>('[data-recipes]');
+  const saveInput = root.querySelector<HTMLTextAreaElement>('#save-code');
+  const saveStatus = root.querySelector<HTMLElement>('[data-save-status]');
+  const observationButton = root.querySelector<HTMLButtonElement>('[data-observation-toggle]');
+  const viewportToggle = root.querySelector<HTMLButtonElement>('[data-viewport-toggle]');
+  const stationGrid = root.querySelector<HTMLElement>('[data-station-grid]');
+  if (
+    !resourceContainer ||
+    !recipeContainer ||
+    !saveInput ||
+    !saveStatus ||
+    !observationButton ||
+    !viewportToggle ||
+    !stationGrid
+  ) {
+    throw new Error('관제 HUD 필수 요소를 찾을 수 없습니다.');
+  }
+
+  resourceContainer.innerHTML = RESOURCE_IDS.map(
+    (id) => `
+      <div class="resource-row">
+        <span>${RESOURCE_LABELS[id]}</span>
+        <b data-resource="${id}"></b>
+        <small>/ <span data-resource-capacity></span></small>
+      </div>`,
+  ).join('');
+
+  recipeContainer.innerHTML = RECIPES.map(
+    (recipe) => `
+      <label class="recipe-row">
+        <span>${recipe.name}<small>${recipe.powerMW.toLocaleString('ko-KR')} MW</small></span>
+        <input type="range" min="0" max="100" step="1" value="${state.refineryShares[recipe.id]}" data-share="${recipe.id}" aria-label="${recipe.name} 배분 가중치" />
+        <output data-share-value="${recipe.id}"></output>
+      </label>`,
+  ).join('');
+
+  const listeners: Array<() => void> = [];
+  root.querySelectorAll<HTMLInputElement>('[data-share]').forEach((input) => {
+    const recipeId = input.dataset.share as RecipeId;
+    const output = root.querySelector<HTMLOutputElement>(`[data-share-value="${recipeId}"]`);
+    const handleInput = (): void => {
+      const value = Number(input.value);
+      actions.onShareChange(recipeId, value);
+      if (output) output.value = `${value}%`;
+      update();
+    };
+    input.addEventListener('input', handleInput);
+    listeners.push(() => input.removeEventListener('input', handleInput));
+  });
+
+  const exportButton = root.querySelector<HTMLButtonElement>('[data-export]');
+  const importButton = root.querySelector<HTMLButtonElement>('[data-import]');
+  const saveButton = root.querySelector<HTMLButtonElement>('[data-save]');
+  const handleExport = (): void => {
+    saveInput.value = actions.onExport();
+    saveStatus.textContent = '압축 저장 문자열을 준비했습니다.';
+  };
+  const handleImport = (): void => {
+    try {
+      actions.onImport(saveInput.value.trim());
+      saveStatus.textContent = '저장 데이터를 불러왔습니다.';
+    } catch (error) {
+      saveStatus.textContent = error instanceof Error ? error.message : '불러오기에 실패했습니다.';
+    }
+  };
+  const handleSave = (): void => {
+    try {
+      actions.onSave();
+      saveStatus.textContent = '저장했습니다.';
+    } catch (error) {
+      saveStatus.textContent = error instanceof Error ? error.message : '저장에 실패했습니다.';
+    }
+  };
+  const handleObservationToggle = (): void => {
+    const paused = actions.onToggleObservation();
+    observationButton.textContent = paused ? '관측 재개' : '저전력 관측 중단';
+    observationButton.setAttribute('aria-pressed', String(paused));
+  };
+  const handleViewportToggle = (): void => {
+    const visible = stationGrid.classList.toggle('viewport-hidden') === false;
+    viewportToggle.textContent = visible ? '관제 전용' : '3D 관측 보기';
+    viewportToggle.setAttribute('aria-pressed', String(!visible));
+    actions.onToggleViewport(visible);
+  };
+  exportButton?.addEventListener('click', handleExport);
+  importButton?.addEventListener('click', handleImport);
+  saveButton?.addEventListener('click', handleSave);
+  observationButton.addEventListener('click', handleObservationToggle);
+  viewportToggle.addEventListener('click', handleViewportToggle);
+  listeners.push(
+    () => exportButton?.removeEventListener('click', handleExport),
+    () => importButton?.removeEventListener('click', handleImport),
+    () => saveButton?.removeEventListener('click', handleSave),
+    () => observationButton.removeEventListener('click', handleObservationToggle),
+    () => viewportToggle.removeEventListener('click', handleViewportToggle),
+  );
+
+  let previousValues = new Map<string, string>();
+  const updateText = (selector: string, value: string): void => {
+    if (previousValues.get(selector) === value) return;
+    const element = root.querySelector<HTMLElement>(selector);
+    if (element) element.textContent = value;
+    previousValues.set(selector, value);
+  };
+
+  const update = (): void => {
+    updateText('[data-power]', formatNumber(state.powerOutputMW.toNumber()));
+    updateText('[data-demand]', formatNumber(state.totalPowerDemandMW.toNumber()));
+    updateText('[data-speed]', `${formatNumber(state.operationSpeed * 100)}%`);
+    updateText('[data-game-time]', `${formatNumber(state.gameTimeSeconds / 3_600)} 시간`);
+    updateText('[data-capacity]', formatResource(state.storageCapacity));
+
+    const meter = root.querySelector<HTMLElement>('[data-power-meter]');
+    if (meter) {
+      const ratio = state.totalPowerDemandMW.lte(0)
+        ? 100
+        : Math.min(100, state.powerOutputMW.div(state.totalPowerDemandMW).mul(100).toNumber());
+      meter.style.width = `${ratio}%`;
+    }
+    root.querySelectorAll<HTMLElement>('[data-resource-capacity]').forEach((element) => {
+      if (element.textContent !== formatResource(state.storageCapacity)) {
+        element.textContent = formatResource(state.storageCapacity);
+      }
+    });
+    for (const id of RESOURCE_IDS) {
+      updateText(`[data-resource="${id}"]`, formatResource(state.resources[id]));
+    }
+    for (const recipe of RECIPES) {
+      const input = root.querySelector<HTMLInputElement>(`[data-share="${recipe.id}"]`);
+      const output = root.querySelector<HTMLOutputElement>(`[data-share-value="${recipe.id}"]`);
+      if (input && Number(input.value) !== state.refineryShares[recipe.id]) {
+        input.value = String(state.refineryShares[recipe.id]);
+      }
+      if (output) output.value = `${state.refineryShares[recipe.id]}%`;
+    }
+  };
+  update();
+  window.addEventListener('earth-two-hud-update', update);
+  listeners.push(() => window.removeEventListener('earth-two-hud-update', update));
+
+  return () => {
+    listeners.forEach((removeListener) => removeListener());
+  };
+};
+</file>
+
+<file path="src/ui/panels.ts">
+type PanelScaffoldDefinition = {
+  id: string;
+  title: string;
+  todo: string;
+};
+
+const PANELS: readonly PanelScaffoldDefinition[] = [
+  { id: 'opening', title: '오프닝 · 출항', todo: '5개 씬과 출항 트리거 연결' },
+  { id: 'experts', title: '전문가 해제', todo: '분야별 동면 전문가와 기능 해금 연결' },
+  { id: 'exploration', title: '심우주 탐사', todo: '구역, 비콘 좌표, 탐사 결과 연결' },
+  { id: 'technology', title: '테크트리', todo: '11개 계통, 교차 선행 조건, 레벨업 연결' },
+  { id: 'archive', title: '선대 문명 아카이브', todo: '탐사 기록과 해독 진행 연결' },
+  { id: 'starn', title: '스타른 · 다린', todo: '껍질 돌파와 국소 상수 조율 연결' },
+  { id: 'evolution', title: '문명 진화', todo: '개척선부터 행성계까지 단계 전환 연결' },
+];
+
+export const createPanelScaffold = (): HTMLElement => {
+  const root = document.createElement('section');
+  root.className = 'feature-panel-scaffold';
+  root.setAttribute('aria-label', '추가 게임 기능');
+
+  for (const panel of PANELS) {
+    const section = document.createElement('section');
+    section.id = `panel-${panel.id}`;
+    section.dataset.implementationStatus = 'todo';
+
+    const heading = document.createElement('h2');
+    heading.textContent = panel.title;
+    const note = document.createElement('p');
+    note.textContent = `TODO: ${panel.todo}`;
+
+    section.append(heading, note);
+    root.append(section);
+  }
+
+  return root;
+};
+
+// TODO: Mount this scaffold when the feature-panel navigation is added.
+</file>
+
+<file path="src/main.ts">
+import { applyOfflineProgress, deserializeGame, serializeGame } from './sim/save';
+import { createInitialState } from './sim/state';
+import { setRefineryShare, tick } from './sim/engine';
+import { mountHud } from './ui/hud';
+import type { SpaceViewportHandle } from './render/SpaceViewport';
+import './style.css';
+
+const root = document.querySelector<HTMLElement>('#app');
+if (!root) throw new Error('앱 루트 요소를 찾을 수 없습니다.');
+
+const STORAGE_KEY = 'earth-two-save-v1';
+let state = createInitialState();
+let autosaveEnabled = true;
+let startupMessage = '';
+
+try {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    state = deserializeGame(saved);
+    const offlineSeconds = applyOfflineProgress(state);
+    startupMessage = offlineSeconds >= 1
+      ? `오프라인 항해 ${Math.floor(offlineSeconds / 60)}분의 성과를 반영했습니다.`
+      : '저장된 항해를 이어갑니다.';
+  }
+} catch (error) {
+  autosaveEnabled = false;
+  startupMessage = `저장 데이터를 불러오지 못했습니다. 자동 저장을 중지했습니다: ${
+    error instanceof Error ? error.message : '알 수 없는 오류'
+  }`;
+}
+
+const persist = (): void => {
+  localStorage.setItem(STORAGE_KEY, serializeGame(state));
+  state.lastUpdatedAtMs = Date.now();
+  autosaveEnabled = true;
+};
+
+const getVisibleModuleCount = (): number =>
+  Math.min(27, 2 + Math.floor(state.resources.basicStructure.toNumber()));
+
+let viewport: SpaceViewportHandle | null = null;
+let viewportVisible = true;
+let appDisposed = false;
+const disposeHud = mountHud(root, state, {
+  onShareChange: (recipeId, value) => setRefineryShare(state, recipeId, value),
+  onImport: (save) => {
+    const loaded = deserializeGame(save);
+    applyOfflineProgress(loaded);
+    localStorage.setItem(STORAGE_KEY, serializeGame(loaded));
+    state = loaded;
+    window.location.reload();
+  },
+  onExport: () => serializeGame(state),
+  onSave: persist,
+  onToggleObservation: () => viewport?.toggleObservation() ?? false,
+  onToggleViewport: (visible) => {
+    viewportVisible = visible;
+    viewport?.setVisible(visible);
+  },
+});
+
+const viewportContainer = root.querySelector<HTMLElement>('[data-viewport]');
+const viewportStatus = root.querySelector<HTMLElement>('[data-viewport-status]');
+const observationButton = root.querySelector<HTMLButtonElement>('[data-observation-toggle]');
+if (!viewportContainer || !viewportStatus || !observationButton) {
+  throw new Error('3D 관측창 요소를 찾을 수 없습니다.');
+}
+
+void import('./render/SpaceViewport')
+  .then(({ mountSpaceViewport }) => {
+    if (appDisposed) return;
+    viewport = mountSpaceViewport(viewportContainer, viewportStatus);
+    viewport.setModuleCount(getVisibleModuleCount());
+    viewport.setVisible(viewportVisible);
+  })
+  .catch((error: unknown) => {
+    viewportStatus.textContent = '렌더링 오류';
+    viewportContainer.textContent = `3D 뷰포트를 초기화하지 못했습니다: ${
+      error instanceof Error ? error.message : '알 수 없는 오류'
+    }`;
+    observationButton.disabled = true;
+  });
+
+if (startupMessage) {
+  const status = root.querySelector<HTMLElement>('[data-save-status]');
+  if (status) status.textContent = startupMessage;
+}
+
+let lastTickAt = performance.now();
+const simulationInterval = window.setInterval(() => {
+  const now = performance.now();
+  const elapsedSeconds = (now - lastTickAt) / 1_000;
+  lastTickAt = now;
+  tick(state, elapsedSeconds);
+}, 100);
+
+const autosaveInterval = window.setInterval(() => {
+  if (!autosaveEnabled) return;
+  try {
+    persist();
+  } catch (error) {
+    autosaveEnabled = false;
+    const status = root.querySelector<HTMLElement>('[data-save-status]');
+    if (status) {
+      status.textContent = `자동 저장을 중지했습니다: ${
+        error instanceof Error ? error.message : '알 수 없는 오류'
+      }`;
+    }
+  }
+}, 10_000);
+
+const hudInterval = window.setInterval(() => {
+  const event = new Event('earth-two-hud-update');
+  window.dispatchEvent(event);
+  viewport?.setModuleCount(getVisibleModuleCount());
+}, 200);
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    appDisposed = true;
+    window.clearInterval(simulationInterval);
+    window.clearInterval(autosaveInterval);
+    window.clearInterval(hudInterval);
+    disposeHud();
+    viewport?.dispose();
+  });
+}
+</file>
+
+<file path="src/style.css">
+:root {
+  font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  color: #dedede;
+  background: #080808;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --background: #080808;
+  --panel: #101010;
+  --border: #343434;
+  --muted: #9a9a9a;
+  --accent: #a7cf74;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--background);
+}
+
+button, textarea, input { font: inherit; }
+
+.topbar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: #080808;
+  padding: 0 max(20px, calc(50vw - 540px));
+}
+
+.brand {
+  color: #f0f0f0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+nav {
+  display: flex;
+  height: 48px;
+  align-items: stretch;
+  gap: 20px;
+}
+
+nav > a, .record-menu > summary, nav > .view-toggle {
+  display: flex;
+  align-items: center;
+  color: #bdbdbd;
+  cursor: pointer;
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+nav > a:hover, .record-menu > summary:hover, nav > a:focus-visible,
+.record-menu > summary:focus-visible, nav > .view-toggle:hover,
+nav > .view-toggle:focus-visible { color: var(--accent); }
+
+nav > .view-toggle {
+  align-self: center;
+  padding: 5px 7px;
+}
+
+.record-menu { position: relative; display: block; }
+.record-menu > summary {
+  height: 100%;
+  list-style: none;
+  line-height: 1;
+}
+.record-menu > summary::-webkit-details-marker { display: none; }
+.record-menu[open] > summary { color: var(--accent); }
+
+.record-panel {
+  position: absolute;
+  top: calc(100% + 1px);
+  right: -8px;
+  width: min(390px, calc(100vw - 24px));
+  border: 1px solid var(--border);
+  background: #101010;
+  padding: 14px;
+}
+
+.control-room {
+  width: min(1180px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 28px 0;
+}
+
+h1 { margin: 0 0 16px; font-size: 1.15rem; font-weight: 600; }
+h2 { margin: 0; font-size: 0.95rem; font-weight: 600; }
+
+.station-grid {
+  display: grid;
+  grid-template-columns: minmax(205px, 0.95fr) minmax(0, 1.35fr) minmax(205px, 0.95fr);
+  align-items: center;
+  gap: 12px;
+  transition: grid-template-columns 650ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.left-rail, .right-rail {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.viewport-panel {
+  min-width: 0;
+  max-height: 500px;
+  overflow: hidden;
+  transition:
+    opacity 450ms ease,
+    transform 650ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    max-height 650ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    padding 650ms ease,
+    border-width 650ms ease,
+    visibility 0s linear 650ms;
+}
+
+.viewport-heading, .viewport-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.viewport-heading { margin-bottom: 10px; }
+.viewport-heading > span { color: var(--muted); font-size: 0.68rem; }
+.viewport-container {
+  width: 100%;
+  min-height: 240px;
+  max-height: 340px;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #080a08;
+}
+
+.viewport-container canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.viewport-controls { margin-top: 9px; }
+.viewport-controls .subtle { margin: 0; }
+.viewport-controls button { flex: 0 0 auto; }
+
+.station-grid.viewport-hidden {
+  grid-template-columns: minmax(205px, 1fr) minmax(0, 0fr) minmax(205px, 1fr);
+}
+
+.station-grid.viewport-hidden .viewport-panel {
+  opacity: 0;
+  visibility: hidden;
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+  transform: scale(0.97);
+  pointer-events: none;
+}
+
+.left-rail, .right-rail {
+  transition: transform 650ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.station-grid.viewport-hidden .left-rail { transform: translateX(-8px); }
+.station-grid.viewport-hidden .right-rail { transform: translateX(8px); }
+
+.station-grid.viewport-hidden .viewport-panel {
+  transition:
+    opacity 350ms ease,
+    transform 500ms ease,
+    max-height 650ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    padding 650ms ease,
+    border-width 650ms ease,
+    visibility 0s linear 650ms;
+}
+
+.station-grid:not(.viewport-hidden) .viewport-panel {
+  transition:
+    opacity 450ms ease 120ms,
+    transform 650ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    max-height 650ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    padding 650ms ease,
+    border-width 650ms ease,
+    visibility 0s;
+}
+
+.station-grid.viewport-hidden .viewport-panel,
+.station-grid.viewport-hidden .left-rail,
+.station-grid.viewport-hidden .right-rail { will-change: transform, opacity; }
+
+.power-value { color: var(--accent); font-size: 0.82rem; font-weight: 500; }
+
+.panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  padding: 16px;
+}
+
+.panel-label { margin: 0 0 8px; color: var(--muted); font-size: 0.76rem; }
+.power-panel strong, .time-panel strong { display: block; font-size: 1.45rem; font-weight: 500; }
+.power-panel strong small { color: var(--muted); font-size: 0.8rem; }
+.subtle, .hint { color: var(--muted); font-size: 0.76rem; }
+.subtle { margin: 8px 0 12px; }
+.meter { height: 4px; background: #303030; }
+.meter span { display: block; height: 100%; background: var(--accent); }
+.speed-label { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.74rem; }
+.speed-label b { color: var(--accent); font-weight: 500; }
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.capacity { color: var(--muted); font-size: 0.72rem; white-space: nowrap; }
+.capacity b { color: #dedede; font-weight: 500; }
+.resource-list {
+  display: grid;
+  max-height: 370px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.resource-row {
+  display: grid;
+  min-height: 36px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid #242424;
+  color: #bdbdbd;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  padding: 5px 0;
+}
+.resource-row b { color: #eeeeee; font-weight: 500; font-variant-numeric: tabular-nums; }
+.resource-row small { color: #777; font-size: 0.66rem; }
+.hint { margin: 0 0 10px; line-height: 1.5; }
+.recipe-row {
+  display: grid;
+  min-height: 48px;
+  grid-template-columns: minmax(120px, 1fr) minmax(70px, 1.2fr) 40px;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #242424;
+  font-size: 0.72rem;
+}
+.recipe-row span small { display: block; margin-top: 3px; color: var(--muted); font-size: 0.65rem; }
+.recipe-row output { color: var(--accent); text-align: right; font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+.save-label { display: block; margin-bottom: 6px; color: #bdbdbd; font-size: 0.74rem; }
+textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  outline: none;
+  background: #080808;
+  color: #dedede;
+  padding: 8px;
+  font-size: 0.68rem;
+}
+textarea:focus { border-color: #777; }
+.save-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+button {
+  border: 1px solid #555;
+  border-radius: 0;
+  background: #1a1a1a;
+  color: #dedede;
+  padding: 6px 8px;
+  cursor: pointer;
+  font-size: 0.7rem;
+}
+button:hover { border-color: var(--accent); color: var(--accent); }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+.record-panel [data-save-status] { min-height: 1em; margin: 8px 0 0; color: var(--muted); font-size: 0.68rem; }
+
+@media (max-width: 800px) {
+  .topbar { padding: 0 12px; }
+  nav { gap: 12px; }
+  .control-room { width: calc(100% - 24px); padding-top: 18px; }
+  .station-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .viewport-panel { grid-column: 1 / -1; grid-row: 1; }
+  .left-rail, .right-rail { grid-row: 2; }
+  .viewport-container { max-height: 320px; }
+  .station-grid.viewport-hidden {
+    grid-template-columns: minmax(0, 0fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .station-grid.viewport-hidden .viewport-panel { grid-column: 1; grid-row: 1; }
+  .station-grid.viewport-hidden .left-rail { grid-column: 2; grid-row: 1; }
+  .station-grid.viewport-hidden .right-rail { grid-column: 3; grid-row: 1; }
+}
+
+@media (max-width: 420px) {
+  .brand { font-size: 0.82rem; }
+  nav { gap: 9px; }
+  nav > a, .record-menu > summary, nav > .view-toggle { font-size: 0.72rem; }
+  .recipe-row { grid-template-columns: minmax(105px, 1fr) minmax(55px, 1fr) 34px; gap: 6px; }
+}
+
+@media (max-width: 560px) {
+  .station-grid { grid-template-columns: minmax(0, 1fr); }
+  .viewport-panel { grid-column: auto; grid-row: auto; }
+  .left-rail, .right-rail { grid-row: auto; }
+  .viewport-container { min-height: 220px; max-height: 280px; }
+  .station-grid.viewport-hidden {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+  }
+  .station-grid.viewport-hidden .viewport-panel,
+  .station-grid.viewport-hidden .left-rail,
+  .station-grid.viewport-hidden .right-rail { grid-column: 1; }
+  .station-grid.viewport-hidden .viewport-panel { grid-row: 1; }
+  .station-grid.viewport-hidden .left-rail { grid-row: 2; }
+  .station-grid.viewport-hidden .right-rail { grid-row: 3; }
+}
+
+@media (max-width: 620px) {
+  .recipe-row { grid-template-columns: minmax(100px, 1fr) minmax(48px, 0.8fr) 32px; gap: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</file>
+
+<file path="AGENTS.md">
+# AGENTS.md — 우주 개척선 메가스트럭처 3D 방치형 게임 개발 지침
+
+이 문서는 저사양 PC 브라우저 환경(탭 메모리 150MB 이하 목표)과 GitHub Codespaces(2코어 / 8GB RAM)에서 **「우주 개척선 메가스트럭처 3D 방치형 게임 (지구2호)」**을 개발하기 위한 절대 규칙 및 아키텍처 명세다.
+
+---
+
+## 1. 기술 스택 및 엄격한 금지 사항 (Strict Diet Stack)
+
+이 프로젝트는 런타임 메모리 누수와 빌드 CPU/RAM 점유를 최소화하기 위해 극단적인 경량 스택을 강제한다.
+
+- **언어 & 빌드:** `TypeScript` (strict mode) + `Vite`
+- **3D 렌더링:** 순수 `three` (`Three.js`) — 트리쉐이킹을 위해 필요한 클래스만 명시적으로 임포트한다.
+- **UI & 상태 관리:** 프레임워크 없는 **순수 TypeScript DOM 조작 + 일반 CSS (`src/style.css`, CSS 변수 + Flex/Grid)**
+- **큰 수 연산:** `break_eternity.js` (9단계 무한 레벨업, GW/TW급 전력, 국소 물리 상수 변조 시 $10^{308}$ 초과 수치 처리)
+- **세이브 압축:** `lz-string` (Base64 문자열 내보내기/불러오기 및 `localStorage` 자동 저장)
+- **사운드 (후순위):** 외부 MP3/WAV 에셋 없이 `Web Audio API` 절차적 신디사이저만 사용
+
+### 절대 금지 사항 (DO NOT USE)
+1. **React, Preact, Vue, Svelte 등 UI 프레임워크 설치 금지**
+2. **React Three Fiber (`@react-three/fiber`), `@react-three/drei`, `Babylon.js` 설치 금지**
+3. **Tailwind CSS, PostCSS 등 실시간 CSS 컴파일러 설치 금지**
+4. **Zustand, Redux 등 반응형 상태 스토어 라이브러리 설치 금지**
+5. **Three.js `EffectComposer`, `UnrealBloomPass` 등 다중 패스 후처리(Post-Processing) 금지**
+6. **외부 고폴리곤 `.glb`/`.gltf` 모델 및 고해상도 텍스처 이미지 파일 로딩 금지**
+
+---
+
+## 2. 핵심 아키텍처 및 저사양 최적화 규칙
+
+### A. 3계층 완전 분리 (`src/sim/` vs `src/render/` vs `src/ui/`)
+- **`src/sim/` (헤드리스 시뮬레이션 엔진):**
+  - `three`, `window`, `document`를 **절대 참조하지 않는 순수 TypeScript**로 작성한다.
+  - 모든 게임 데이터는 단일 평면 객체 `GameState`에 보관한다.
+  - 고정 틱(`100ms`~`200ms`) 단위로 자원 생산, 정제 비율, 전력 감속, 테크 해금을 계산한다.
+- **`src/render/` (격리된 초경량 3D 뷰포트):**
+  - `GameState`를 읽기 전용으로 구독하여 시각화만 담당한다.
+  - Vite HMR(`import.meta.hot`) 발생 시 기존 `WebGLRenderer`, `BufferGeometry`, `Material`, `Texture`의 `.dispose()`를 반드시 호출해 WebGL 컨텍스트 메모리 누수를 차단한다.
+- **`src/ui/` (저빈도 DOM 갱신 HUD):**
+  - 매 프레임(`60fps`) DOM을 수정하지 않는다. `200ms` 간격(`5Hz`)으로 변경된 숫자의 `textContent`만 부분 갱신하여 가비지 컬렉션(GC) 스파이크를 막는다.
+
+### B. 1/4 해상도 픽셀화 WebGL & 저전력 모드
+- 렌더러 초기화 옵션: `antialias: false`, `powerPreference: 'low-power'`, `stencil: false`
+- 캔버스 내부 렌더링 버퍼 해상도는 컨테이너 CSS 크기의 **1/4**로 설정하고, CSS에 `image-rendering: pixelated;`를 적용한다. (프래그먼트 연산량을 1/16로 줄이면서 레트로 SF 도트 감성 확보)
+- 3D 캔버스는 전체 화면이 아닌 전용 관측창 패널에 배치하고, 클릭 한 번으로 `requestAnimationFrame` 루프를 완전히 정지시키는 **「저전력 관측 중단(숫자 모드)」** 토글 버튼을 기본 제공한다.
+- 브라우저 탭이 비활성화(`document.visibilitychange`)되면 렌더링 루프를 자동 일시정지한다.
+
+### C. 천체 및 메가스트럭처 렌더링 기법 (셰이더 & 인스턴싱)
+1. **3D 그리드 모듈 · 드론 · 소행성대 (`THREE.InstancedMesh`):**
+   - 지구2호 외벽 모듈, 채굴 드론, 소행성, 다이슨 스웜은 유형별 `InstancedMesh`로 묶어 드로우 콜을 최소화한다.
+   - 공전·회전 애니메이션은 JS 루프에서 좌표를 재계산하지 않고, `InstancedBufferAttribute`(궤도 반지름, 초기 각도, 각속도)를 1회 전달한 뒤 버텍스 셰이더에서 `uTime` 유니폼만으로 계산한다.
+2. **특이천체 '스타른(Starn)' & 대기권 발광 (Fresnel Shader):**
+   - 후처리(Bloom) 대신 시선 벡터와 법선 내적을 이용한 프레넬 셰이더로 행성 대기권과 스타른의 중력 껍질을 표현한다.
+   - 스타른은 중심부가 암흑, 테두리가 일렁이는 중력 파동으로 렌더링되다가 `uBreakRatio` 유니폼 전환 시 중력 껍질이 상쇄되며 순백색 내부 공간이 드러나도록 구현한다.
+3. **배경 별빛 & 성운:**
+   - 별빛 3,000~5,000개는 `THREE.Points` 1개로 처리하고 버텍스 셰이더에서 반짝임을 연산한다.
+   - 심우주 안개와 성운은 스카이박스 구의 프래그먼트 셰이더 심플렉스 노이즈로 절차 생성한다.
+4. **인공 행성 표면 베이킹:**
+   - 지구2호가 3단계 '인공 행성'으로 진화할 때, 승급/외형 변경 시점에만 오프스크린 `256x128` 캔버스에 대륙과 도시 불빛을 1회 그린 뒤 `CanvasTexture`로 변환해 입힌다.
+
+---
+
+## 3. 게임 디자인 핵심 사양 (기획서 요약)
+
+### 3.1. 절대 원칙 (무스트레스 & 우주 낭만)
+- **무스트레스 (Zero-Stress):** 기아, 산소 고갈, 문명 붕괴, 파산, 건물 파괴 페널티가 없다.
+- **전력 출력 연동 완만 감속 (Soft Power Scaling):** 총 요구 전력 부하가 공급 출력 상한을 초과해도 정전되지 않고 `가동 속도 = 현재 공급 출력 / 총 요구 전력` 비율만큼 전체 라인만 감속된다.
+- **스마트 오버플로우 (Smart Overflow):** 특정 산출물이 창고 격납 한계에 도달하면 해당 정제 역량이 비어 있는 다른 생산 라인으로 자동 이관되며, 모든 창고가 가득 차도 채굴 드론은 멈추지 않고 초과 원자재를 보조 에너지와 추진 연료로 자동 환원한다.
+- **서사 톤:** 적대 세력과의 전투 없음. 상위 차원으로 이미 이주한 단 하나의 선대 문명이 남긴 탐사선 아카이브와 '최후의 작별 비콘'을 마스코트 AI(LLM)의 우주 보편 언어 해독을 통해 비선형적으로 수집하는 고독한 최초 개척자의 낭만.
+
+### 3.2. 자원 및 6단계 정제 파이프라인
+- **기본 자원:** `수소`(핵융합 연료·추진·생태 겸용), `성간 잔해`, `희귀 광석`, `휘발성 얼음`, `문화 데이터`, `외계 하드디스크`, `다린(Darin)`
+- **6단계 가공 체인 (정제 비율 슬라이더로 공유 자원 배분 조율):**
+  1. 기초 주조: `성간 잔해 10 → 기초 구조재 5` (10 MW)
+  2. 수소 동위원소 농축: `수소 20 → 농축 핵융합 연료 4` (15 MW)
+  3. 초전도 정련: `성간 잔해 15 + 희귀 광석 5 → 초전도 소자 2` (40 MW)
+  4. 연산 코어 조립: `초전도 소자 4 + 휘발성 얼음 10 → 연산 코어 부품 1` (120 MW)
+  5. 메타물질·반물질 합성: `초전도 소자 5 + 잉여 전력 → 메타물질 외벽 2 / 반물질 격리 캡슐 1` (500 MW)
+  6. 시공간 복합재 변환: `축퇴 물질 5 + 특이입자 2 + 다린 1 → 시공간 복합재 1` (2.5 GW+)
+
+### 3.3. 11대 테크트리 & 3D 그리드 규칙
+- **11대 계통 (각 1~9단계, 비대칭 무한 레벨업, Lv.10/25/50/100 마일스톤 특전):**
+  `① 추진·항법`, `② 심우주 관측·탐사`, `③ 채굴·천체 자원 포집`, `④ 정제·첨단 소재`, `⑤ 코어 발전·송전`, `⑥ 드론·자율 탐사선`, `⑦ 연산·외계 아카이브 해독`, `⑧ 폐쇄순환 생태·바이오돔`, `⑨ 3D 그리드·메가스트럭처 건축`, `⑩ 중력 제어·우주 상수 조율`, `⑪ 물질 격납·아공간 저장소`
+- **배치 규칙:** 복잡한 인접 모듈 보너스 계산을 배제하고(구룡성채형/대칭형 자유 배치 허용), 대신 타 계통의 선행 기술을 요구하는 **계통 간 해금 차단 조건(Cross-Tree Gating)**으로 전략적 깊이를 구현한다. (예외: 중후반 스타른 돌파용 '중력면 투사기'만 대칭 슬롯 조건 보유)
+- **스타른 & 다린 공략:** 외곽 미량 채취 → '중력면 투사기'로 경계면 중력자-반중력자 쌍소멸('알 깨기') → 백색 내부 공간 진입 및 고순도 '다린' 채취 → 추진 구역 광속 상한($c$) 확장 또는 리액터 에너지 변환율 등 국소 물리 상수 튜닝.
+
+### 3.4. 궁극의 진화 5단계
+1. **개척선 지구2호** (초기 코어 + 바이오돔 1기 + 빈 3D 그리드)
+2. **메가스트럭처** (3D 그리드 입체 증축 복합체)
+3. **인공 행성** (구형 천체화 + 아껴둔 '고밀도 복원 씨앗' 해제로 인류 복원 클라이맥스)
+4. **행성촌** (주변 궤도 위성·소형 행성 군락)
+5. **행성계** (인공 태양 점화 및 항성계 완성 + 무한 샌드박스)
+
+---
+
+## 4. 권장 폴더 구조 및 단계별 구현 순서
+
+```text
+src/
+├── main.ts                 # 엔트리포인트, 메인 루프, HMR 정리
+├── style.css               # 다크 우주 관제소 테마 (CSS 변수 + Grid/Flex)
+├── sim/
+│   ├── state.ts            # GameState 타입 정의 및 초기 상태 팩토리
+│   ├── engine.ts           # tick(dt) 핵심 루프 (Soft Power Scaling, Smart Overflow)
+│   ├── recipes.ts          # 6단계 정제 파이프라인 데이터 및 배분 로직
+│   ├── techTree.ts         # 11대 테크트리 노드, 비용 곡선, Cross-Tree Gating 검증
+│   └── save.ts             # lz-string 문자열 직렬화/역직렬화 및 오프라인 보상 정산
+├── render/
+│   ├── SpaceViewport.ts    # 1/4 픽셀화 WebGLRenderer, 카메라 궤도, 일시정지 제어
+│   ├── GridRenderer.ts     # InstancedMesh 기반 지구2호 3D 그리드 모듈 시각화
+│   └── shaders/            # 별빛 Points, 성운, 스타른 프레넬 셰이더
+└── ui/
+    ├── hud.ts              # 200ms 주기 선택적 DOM 텍스트 갱신기
+    └── panels.ts           # 테크트리, 정제 슬라이더, 오프닝 스크립트, 세이브 모달
+
+    구현 마일스톤 (한 번에 한 단계씩 구현할 것)
+Step 1 (코어 & 세이브): src/sim/ 전체(자원, 6단계 정제 슬라이더, Soft Power Scaling, Smart Overflow, lz-string 세이브 문자열 및 오프라인 보상) + 텍스트 기반 최소 관제 HUD
+
+Step 2 (초경량 3D 뷰포트): SpaceViewport.ts (1/4 해상도 픽셀 렌더링, THREE.Points 별빛, 저전력 일시정지 토글) + GridRenderer.ts (InstancedMesh로 모듈 추가 시 지구2호 3D 그리드가 실시간 증축되는 시각화)
+
+Step 3 (11대 테크 & 오프닝): D-10년 오프닝 5개 씬 및 [출항] 트리거, 11대 테크트리 교차 해금 UI, 동면 전문가 순차 해제 및 마스코트 AI 아카이브 로그 해독
+
+Step 4 (스타른 & 5단계 진화): 스타른 프레넬 셰이더 및 중력면 상쇄 연출, 다린 국소 물리 상수 튜닝 패널, 개척선 → 인공 행성(캔버스 베이킹) → 행성계 스케일 전환
+</file>
+
+<file path="index.html">
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080d18" />
+    <title>지구2호</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+</file>
+
+</files>

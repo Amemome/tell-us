@@ -1,6 +1,7 @@
 import Decimal from 'break_eternity.js';
 import { compressToBase64, decompressFromBase64 } from 'lz-string';
-import { tick } from './engine';
+import { recalculateDerivedStats, tick } from './engine';
+import { ensureRadarNodes } from './radar';
 import {
   createInitialState,
   RECIPE_IDS,
@@ -10,23 +11,55 @@ import {
   type ResourceId,
 } from './state';
 
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 3;
 
-type SaveData = {
+type SaveDataV3 = {
   version: number;
   resources: Record<ResourceId, string>;
   refineryShares: Record<RecipeId, number>;
+  techLevels?: Record<string, number>;
+  structures?: GameState['structures'];
+  bridge?: GameState['bridge'];
+  radar?: GameState['radar'];
+  exploration?: GameState['exploration'];
+  archive?: GameState['archive'];
+  starn?: GameState['starn'];
+  progression?: GameState['progression'];
   gameTimeSeconds: number;
   savedAtMs: number;
 };
 
 export const serializeGame = (state: GameState, savedAtMs = Date.now()): string => {
-  const data: SaveData = {
+  const data: SaveDataV3 = {
     version: SAVE_VERSION,
     resources: Object.fromEntries(
       RESOURCE_IDS.map((id) => [id, state.resources[id].toString()]),
     ) as Record<ResourceId, string>,
     refineryShares: { ...state.refineryShares },
+    techLevels: { ...state.techLevels },
+    structures: state.structures.map((s) => ({ ...s })),
+    bridge: { ...state.bridge },
+    radar: {
+      ...state.radar,
+      nodes: state.radar.nodes.map((n) => ({ ...n, baseRates: { ...n.baseRates } })),
+    },
+    exploration: {
+      ...state.exploration,
+      recoveredBeaconIds: [...state.exploration.recoveredBeaconIds],
+    },
+    archive: {
+      ...state.archive,
+      decodedRecordIds: [...state.archive.decodedRecordIds],
+    },
+    starn: {
+      shellBroken: state.starn.shellBroken,
+      breakProgress: state.starn.breakProgress,
+      tuningLevels: { ...state.starn.tuningLevels },
+    },
+    progression: {
+      ...state.progression,
+      awakenedExperts: [...state.progression.awakenedExperts],
+    },
     gameTimeSeconds: state.gameTimeSeconds,
     savedAtMs,
   };
@@ -52,8 +85,12 @@ export const deserializeGame = (save: string): GameState => {
     throw new Error('저장 데이터 형식이 올바르지 않습니다.');
   }
 
-  const data = parsed as Partial<SaveData>;
-  if (data.version !== SAVE_VERSION || typeof data.resources !== 'object' || data.resources === null) {
+  const data = parsed as Partial<SaveDataV3>;
+  if (
+    (data.version !== 1 && data.version !== 2 && data.version !== SAVE_VERSION) ||
+    typeof data.resources !== 'object' ||
+    data.resources === null
+  ) {
     throw new Error('지원하지 않거나 손상된 저장 데이터입니다.');
   }
   if (
@@ -71,18 +108,42 @@ export const deserializeGame = (save: string): GameState => {
 
   const state = createInitialState(data.savedAtMs);
   for (const id of RESOURCE_IDS) {
-    state.resources[id] = parseDecimal(data.resources[id], `resources.${id}`);
+    if (data.resources[id] !== undefined) {
+      state.resources[id] = parseDecimal(data.resources[id], `resources.${id}`);
+    }
   }
   for (const id of RECIPE_IDS) {
     const share = data.refineryShares[id];
-    if (typeof share !== 'number' || !Number.isFinite(share) || share < 0 || share > 100) {
-      throw new Error(`저장 데이터의 refineryShares.${id} 값이 올바르지 않습니다.`);
+    if (typeof share === 'number' && Number.isFinite(share) && share >= 0 && share <= 100) {
+      state.refineryShares[id] = share;
     }
-    state.refineryShares[id] = share;
+  }
+
+  if (data.techLevels) Object.assign(state.techLevels, data.techLevels);
+  if (Array.isArray(data.structures) && data.structures.length > 0) {
+    state.structures = data.structures;
+  }
+  if (data.bridge) {
+    Object.assign(state.bridge, data.bridge);
+  }
+  if (data.radar && Array.isArray(data.radar.nodes)) {
+    Object.assign(state.radar, data.radar);
+  }
+  if (data.exploration) Object.assign(state.exploration, data.exploration);
+  if (data.archive) Object.assign(state.archive, data.archive);
+  if (data.starn) {
+    state.starn.shellBroken = Boolean(data.starn.shellBroken);
+    state.starn.breakProgress = Number(data.starn.breakProgress) || 0;
+    if (data.starn.tuningLevels) Object.assign(state.starn.tuningLevels, data.starn.tuningLevels);
+  }
+  if (data.progression) {
+    Object.assign(state.progression, data.progression);
   }
 
   state.gameTimeSeconds = data.gameTimeSeconds;
   state.lastUpdatedAtMs = data.savedAtMs;
+  ensureRadarNodes(state);
+  recalculateDerivedStats(state);
   return state;
 };
 
@@ -98,3 +159,5 @@ export const applyOfflineProgress = (
   state.lastUpdatedAtMs = now;
   return elapsedSeconds;
 };
+
+

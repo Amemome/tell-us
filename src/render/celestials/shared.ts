@@ -1,9 +1,4 @@
-import {
-  Group,
-  LineSegments,
-  Mesh,
-  Points,
-} from 'three';
+import { Group, Line, Mesh, Points } from 'three';
 import type { BufferGeometry, Material } from 'three';
 
 export const disposeGroupResources = (group: Group): void => {
@@ -11,7 +6,7 @@ export const disposeGroupResources = (group: Group): void => {
   const materials = new Set<Material>();
 
   group.traverse((object) => {
-    if (object instanceof Mesh || object instanceof LineSegments || object instanceof Points) {
+    if (object instanceof Mesh || object instanceof Line || object instanceof Points) {
       geometries.add(object.geometry);
       const objectMaterials = Array.isArray(object.material)
         ? object.material
