@@ -64,6 +64,17 @@ export const STRUCTURE_IDS = [
 
 export type StructureTypeId = (typeof STRUCTURE_IDS)[number];
 
+export const CUSTOM_HULL_MODULE_IDS = [
+  'biodome',
+  'thruster',
+  'reactor',
+  'compute',
+  'refinery',
+  'gravity',
+] as const;
+
+export type CustomHullModuleId = (typeof CUSTOM_HULL_MODULE_IDS)[number];
+
 export const ZONE_IDS = [
   'interstellar-void',
   'nebula-gas',
@@ -168,6 +179,8 @@ export type GameState = {
   refineryShares: Record<RecipeId, number>;
   techLevels: Record<string, number>;
   structures: StructurePlacement[];
+  hullCustomSlots: Partial<Record<number, CustomHullModuleId>>;
+  hullMultiplier: number;
   bridge: BridgeState;
   radar: RadarState;
   exploration: {
@@ -253,6 +266,11 @@ export const createInitialState = (now = Date.now()): GameState => {
       { id: 'init-biodome', type: 'biodome', slotIndex: 0 },
       { id: 'init-reactor', type: 'reactor', slotIndex: 1 },
     ],
+    hullCustomSlots: {
+      0: 'biodome',
+      1: 'thruster',
+    },
+    hullMultiplier: 1,
     bridge: {
       mode: 'balanced',
       autopilot: true,
@@ -310,5 +328,3 @@ export const createInitialState = (now = Date.now()): GameState => {
     lastUpdatedAtMs: now,
   };
 };
-
-

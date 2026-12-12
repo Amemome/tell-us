@@ -4,21 +4,24 @@ import { recalculateDerivedStats, tick } from './engine';
 import { ensureRadarNodes } from './radar';
 import {
   createInitialState,
+  CUSTOM_HULL_MODULE_IDS,
   RECIPE_IDS,
   RESOURCE_IDS,
+  type CustomHullModuleId,
   type GameState,
   type RecipeId,
   type ResourceId,
 } from './state';
 
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
-type SaveDataV3 = {
+type SaveDataV4 = {
   version: number;
   resources: Record<ResourceId, string>;
   refineryShares: Record<RecipeId, number>;
   techLevels?: Record<string, number>;
   structures?: GameState['structures'];
+  hullCustomSlots?: Partial<Record<number, CustomHullModuleId>>;
   bridge?: GameState['bridge'];
   radar?: GameState['radar'];
   exploration?: GameState['exploration'];
@@ -30,7 +33,7 @@ type SaveDataV3 = {
 };
 
 export const serializeGame = (state: GameState, savedAtMs = Date.now()): string => {
-  const data: SaveDataV3 = {
+  const data: SaveDataV4 = {
     version: SAVE_VERSION,
     resources: Object.fromEntries(
       RESOURCE_IDS.map((id) => [id, state.resources[id].toString()]),
@@ -38,6 +41,7 @@ export const serializeGame = (state: GameState, savedAtMs = Date.now()): string 
     refineryShares: { ...state.refineryShares },
     techLevels: { ...state.techLevels },
     structures: state.structures.map((s) => ({ ...s })),
+    hullCustomSlots: { ...state.hullCustomSlots },
     bridge: { ...state.bridge },
     radar: {
       ...state.radar,
@@ -85,9 +89,9 @@ export const deserializeGame = (save: string): GameState => {
     throw new Error('저장 데이터 형식이 올바르지 않습니다.');
   }
 
-  const data = parsed as Partial<SaveDataV3>;
+  const data = parsed as Partial<SaveDataV4>;
   if (
-    (data.version !== 1 && data.version !== 2 && data.version !== SAVE_VERSION) ||
+    (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== SAVE_VERSION) ||
     typeof data.resources !== 'object' ||
     data.resources === null
   ) {
@@ -122,6 +126,17 @@ export const deserializeGame = (save: string): GameState => {
   if (data.techLevels) Object.assign(state.techLevels, data.techLevels);
   if (Array.isArray(data.structures) && data.structures.length > 0) {
     state.structures = data.structures;
+  }
+  if (data.hullCustomSlots && typeof data.hullCustomSlots === 'object') {
+    const validSet = new Set<string>(CUSTOM_HULL_MODULE_IDS);
+    const nextSlots: Partial<Record<number, CustomHullModuleId>> = {};
+    for (const [k, v] of Object.entries(data.hullCustomSlots)) {
+      const idx = Number(k);
+      if (Number.isInteger(idx) && idx >= 0 && idx < 32 && typeof v === 'string' && validSet.has(v)) {
+        nextSlots[idx] = v as CustomHullModuleId;
+      }
+    }
+    state.hullCustomSlots = nextSlots;
   }
   if (data.bridge) {
     Object.assign(state.bridge, data.bridge);
@@ -159,5 +174,3 @@ export const applyOfflineProgress = (
   state.lastUpdatedAtMs = now;
   return elapsedSeconds;
 };
-
-

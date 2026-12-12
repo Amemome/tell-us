@@ -15,10 +15,11 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { OrbitControls as OrbitControlsType } from 'three/addons/controls/OrbitControls.js';
-import type { RadarNavStatus, RadarNodeKind } from '../sim/state';
-import type { GridRenderer } from './GridRenderer';
+import type { CustomHullModuleId, RadarNavStatus, RadarNodeKind } from '../sim/state';
+import { CUSTOM_HULL_MODULES, getAvailableCustomSlotCount } from '../sim/structures';
+import { GridRenderer } from './GridRenderer';
 import { MiningDrones } from './MiningDrones';
-import { DebrisClusterObject } from './celestials/DebrisClusterObject';
+import { DebrisClusterObject, type DebrisVariant } from './celestials/DebrisClusterObject';
 import type { BlackHoleObject } from './celestials/BlackHoleObject';
 import type { GasGiantObject } from './celestials/GasGiantObject';
 import type { NeutronStarObject } from './celestials/NeutronStarObject';
@@ -27,21 +28,37 @@ import type { StarnObject } from './celestials/StarnObject';
 
 type PreviewId =
   | 'ship'
+  | 'hull-1'
+  | 'hull-2'
+  | 'hull-3'
+  | 'hull-4'
+  | 'hull-5'
+  | 'hull-6'
+  | 'hull-7'
+  | 'hull-8'
+  | 'hull-9'
+  | 'drones'
+  | 'debris-field'
+  | 'ice-comet'
+  | 'ore-asteroid'
+  | 'gas-giant'
   | 'star'
   | 'neutron-star'
   | 'black-hole'
   | 'starn-shell'
   | 'starn-peeled'
   | 'starn-white'
-  | 'gas-giant';
+  | 'skybox';
 
-type CelestialId =
-  | 'debris'
+type DebugPoolKey =
+  | 'debris-field'
+  | 'ice-comet'
+  | 'ore-asteroid'
+  | 'gas-giant'
   | 'star'
   | 'neutron-star'
   | 'black-hole'
-  | 'starn'
-  | 'gas-giant';
+  | 'starn';
 
 type UpdatableCelestial =
   | DebrisClusterObject
@@ -54,9 +71,9 @@ type UpdatableCelestial =
 export type ViewportNodeSnapshot = {
   id: string;
   kind: RadarNodeKind;
-  relForward: number; // 함선 진행 방향 전방 거리 (+ 앞, - 뒤)
-  relRight: number;   // 함선 진행 방향 우측 거리 (+ 우, - 좌)
-  alt: number;        // 3D 고도(Y)
+  relForward: number;
+  relRight: number;
+  alt: number;
   isDocked: boolean;
 };
 
@@ -65,26 +82,50 @@ export type ViewportWorldSnapshot = {
   currentSpeedU: number;
   droneCount: number;
   starnBreakRatio: number;
+  radarRadiusU?: number;
+  hullStage?: number;
+  customSlots?: Partial<Record<number, CustomHullModuleId>>;
   nodes: ViewportNodeSnapshot[];
 };
 
-const PREVIEW_OPTIONS: readonly { id: PreviewId; label: string }[] = [
-  { id: 'ship', label: '실시간 항해 (지구2호)' },
-  { id: 'star', label: '디버그: 항성' },
-  { id: 'neutron-star', label: '디버그: 중성자별' },
-  { id: 'black-hole', label: '디버그: 블랙홀' },
-  { id: 'starn-shell', label: '디버그: 스타른(껍질)' },
-  { id: 'starn-peeled', label: '디버그: 스타른(균열)' },
-  { id: 'starn-white', label: '디버그: 스타른(백색)' },
-  { id: 'gas-giant', label: '디버그: 가스행성' },
+const PREVIEW_OPTIONS: readonly { id: PreviewId; label: string; group: string }[] = [
+  { id: 'ship', label: '실시간 항해', group: 'live' },
+
+  { id: 'hull-1', label: '1:단함', group: 'hull' },
+  { id: 'hull-2', label: '2:다중결속', group: 'hull' },
+  { id: 'hull-3', label: '3:그리드', group: 'hull' },
+  { id: 'hull-4', label: '4:육각기둥', group: 'hull' },
+  { id: 'hull-5', label: '5:<o>태양쉘', group: 'hull' },
+  { id: 'hull-6', label: '6:바이오돔링', group: 'hull' },
+  { id: 'hull-7', label: '7:인공행성', group: 'hull' },
+  { id: 'hull-8', label: '8:다중행성', group: 'hull' },
+  { id: 'hull-9', label: '9:초월차원성계', group: 'hull' },
+
+  { id: 'drones', label: '드론', group: 'fleet' },
+  { id: 'skybox', label: '성운', group: 'fleet' },
+
+  { id: 'debris-field', label: '잔해', group: 'celestial' },
+  { id: 'ice-comet', label: '혜성', group: 'celestial' },
+  { id: 'ore-asteroid', label: '소행성', group: 'celestial' },
+  { id: 'gas-giant', label: '가스행성', group: 'celestial' },
+  { id: 'star', label: '항성', group: 'celestial' },
+  { id: 'neutron-star', label: '중성자별', group: 'celestial' },
+  { id: 'black-hole', label: '블랙홀', group: 'celestial' },
+  { id: 'starn-shell', label: '스타른(껍질)', group: 'celestial' },
+  { id: 'starn-peeled', label: '스타른(균열)', group: 'celestial' },
+  { id: 'starn-white', label: '스타른(백색)', group: 'celestial' },
 ];
 
-// 지구2호 후방 대각선에서 전방 심우주와 다가오는 천체를 바라보는 기본 시점
 const DEFAULT_CAMERA_POS: readonly [number, number, number] = [-5.8, 3.6, -7.2];
 const DEFAULT_CAMERA_TARGET: readonly [number, number, number] = [0, 0.2, 1.8];
+const DEFAULT_DRONE_TARGET = new Vector3(0, 0, 5);
+const DEBUG_DRONE_TARGET = new Vector3(0, 0.25, 6.2);
 
-// 레이더 단위(U) -> Three.js 3D 거리 변환 계수
-const RADAR_TO_3D_SCALE = 0.56;
+const NEAR_LINEAR_LIMIT_U = 16;
+const NEAR_LINEAR_SCALE = 0.52;
+const NEAR_LIMIT_3D = NEAR_LINEAR_LIMIT_U * NEAR_LINEAR_SCALE;
+const FAR_MAX_3D = 72;
+
 const STAR_COUNT = 2_600;
 const STAR_BOUND = 420;
 
@@ -92,8 +133,13 @@ export type SpaceViewportHandle = {
   toggleObservation: () => boolean;
   setVisible: (visible: boolean) => void;
   setModuleCount: (count: number) => void;
+  setHullStage: (stage: number) => void;
   syncWorld: (snapshot: ViewportWorldSnapshot) => void;
   dispose: () => void;
+};
+
+export type SpaceViewportCallbacks = {
+  onSelectCustomModule?: (slotIndex: number, moduleId: CustomHullModuleId | null) => void;
 };
 
 type StarField = {
@@ -269,28 +315,73 @@ const createStarField = (): StarField => {
   return { points: new Points(geometry, material), geometry, material };
 };
 
-const kindToCelestialId = (kind: RadarNodeKind): CelestialId => {
-  if (kind === 'debris-field' || kind === 'ice-comet' || kind === 'ore-asteroid') {
-    return 'debris';
-  }
-  return kind;
+const kindToPoolKey = (kind: RadarNodeKind): DebugPoolKey => {
+  const k = kind as string;
+  if (k === 'ice-comet' || k === 'nebula-cloud') return 'ice-comet';
+  if (k === 'ore-asteroid' || k === 'meteor-storm') return 'ore-asteroid';
+  if (k === 'star' || k === 'plasma-storm') return 'star';
+  if (k === 'neutron-star') return 'neutron-star';
+  if (k === 'black-hole') return 'black-hole';
+  if (k === 'starn') return 'starn';
+  if (k === 'gas-giant' || k === 'rogue-planet') return 'gas-giant';
+  return 'debris-field';
 };
 
 const getWorldScaleForKind = (kind: RadarNodeKind): number => {
-  if (kind === 'debris-field' || kind === 'ice-comet' || kind === 'ore-asteroid') {
+  const k = kind as string;
+  if (
+    k === 'debris-field' ||
+    k === 'ice-comet' ||
+    k === 'ore-asteroid' ||
+    k === 'ancient-derelict'
+  ) {
     return 1.05;
   }
+  if (k === 'meteor-storm') return 1.25;
+  if (k === 'rogue-planet') return 1.15;
+  if (k === 'plasma-storm') return 1.3;
   return 1.45;
+};
+
+const parseDebugHullStage = (previewId: PreviewId): number | null => {
+  if (!previewId.startsWith('hull-')) return null;
+  const stage = Number(previewId.slice(5));
+  return Number.isInteger(stage) && stage >= 1 && stage <= 9 ? stage : null;
+};
+
+const mapRadarNodeTo3D = (
+  node: ViewportNodeSnapshot,
+  effectiveRadarRadiusU: number,
+  out: Vector3,
+): Vector3 => {
+  const horizDistU = Math.hypot(node.relForward, node.relRight);
+  if (horizDistU < 0.001) {
+    return out.set(0, node.alt, 0);
+  }
+
+  let dist3D: number;
+  if (horizDistU <= NEAR_LINEAR_LIMIT_U) {
+    dist3D = horizDistU * NEAR_LINEAR_SCALE;
+  } else {
+    const spanU = Math.max(100, effectiveRadarRadiusU - NEAR_LINEAR_LIMIT_U);
+    const t = Math.min(1.25, (horizDistU - NEAR_LINEAR_LIMIT_U) / spanU);
+    dist3D = NEAR_LIMIT_3D + (FAR_MAX_3D - NEAR_LIMIT_3D) * Math.pow(t, 0.78);
+  }
+
+  const posX = (-node.relRight / horizDistU) * dist3D;
+  const posZ = (node.relForward / horizDistU) * dist3D;
+  return out.set(posX, node.alt, posZ);
 };
 
 export const mountSpaceViewport = (
   container: HTMLElement,
   status: HTMLElement,
+  callbacks: SpaceViewportCallbacks = {},
 ): SpaceViewportHandle => {
   const canvas = document.createElement('canvas');
   canvas.setAttribute(
     'aria-label',
-    '지구2호 3D 관측 뷰포트. 드래그로 회전, 스크롤로 확대, 더블클릭으로 시점을 초기화합니다.',
+    '지구2호 3D 관측 뷰포트. 드래그로 회전, 스크롤로 확대, 4단계 이상에서는 슬롯을 클릭해 건물을 배치할 수 있습니다.',
   );
   canvas.setAttribute('tabindex', '0');
   canvas.style.imageRendering = 'auto';
@@ -299,8 +390,10 @@ export const mountSpaceViewport = (
   const previousContainerPosition = container.style.position;
   container.style.position = 'relative';
 
+  // 1) 상단 3D 디버그 뷰어 바
   const previewBar = document.createElement('div');
-  previewBar.setAttribute('aria-label', '천체 평가 디버그 프리뷰');
+  previewBar.className = 'viewport-debug-bar';
+  previewBar.setAttribute('aria-label', '3D 오브젝트 디버그 뷰어');
   previewBar.setAttribute('role', 'group');
   Object.assign(previewBar.style, {
     position: 'absolute',
@@ -309,34 +402,129 @@ export const mountSpaceViewport = (
     zIndex: '2',
     display: 'flex',
     flexWrap: 'wrap',
-    gap: '4px',
+    alignItems: 'center',
+    gap: '3px',
     maxWidth: 'calc(100% - 12px)',
     padding: '4px',
-    border: '1px solid rgba(150, 185, 175, 0.3)',
-    background: 'rgba(6, 10, 14, 0.78)',
-    backdropFilter: 'blur(3px)',
+    border: '1px solid #394e60',
+    background: 'rgba(7, 10, 13, 0.9)',
   });
 
+  const tabsWrap = document.createElement('div');
+  Object.assign(tabsWrap.style, {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '3px',
+    flex: '1 1 auto',
+  });
+
+  let prevGroup = PREVIEW_OPTIONS[0].group;
   for (const option of PREVIEW_OPTIONS) {
+    if (option.group !== prevGroup) {
+      const divider = document.createElement('span');
+      divider.setAttribute('aria-hidden', 'true');
+      Object.assign(divider.style, {
+        width: '1px',
+        height: '14px',
+        background: '#394e60',
+        alignSelf: 'center',
+        margin: '0 2px',
+      });
+      tabsWrap.append(divider);
+      prevGroup = option.group;
+    }
+
     const button = document.createElement('button');
     button.type = 'button';
+    button.className = 'viewport-debug-btn';
     button.textContent = option.label;
     button.dataset.preview = option.id;
     button.setAttribute('aria-pressed', String(option.id === 'ship'));
     Object.assign(button.style, {
-      border: '1px solid rgba(160, 195, 185, 0.35)',
-      borderRadius: '0',
-      background:
-        option.id === 'ship' ? 'rgba(95, 165, 148, 0.42)' : 'rgba(12, 18, 24, 0.88)',
-      color: '#e2ece8',
-      padding: '3px 6px',
-      font: '10px/1.3 monospace',
+      padding: '2px 5px',
+      font: '600 10px/1.3 ui-monospace, Consolas, monospace',
       cursor: 'pointer',
       whiteSpace: 'nowrap',
     });
-    previewBar.append(button);
+    tabsWrap.append(button);
   }
-  container.replaceChildren(canvas, previewBar);
+
+  const collapseBtn = document.createElement('button');
+  collapseBtn.type = 'button';
+  collapseBtn.textContent = '접기';
+  collapseBtn.dataset.debugCollapse = 'true';
+  Object.assign(collapseBtn.style, {
+    padding: '2px 6px',
+    font: '700 10px/1.3 ui-monospace, Consolas, monospace',
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    color: '#e6a23c',
+    borderColor: '#e6a23c',
+  });
+
+  previewBar.append(tabsWrap, collapseBtn);
+
+  // 2) 하단 커스텀 선체 건물 배치 바 (4단계 이상일 때 활성화)
+  const builderBar = document.createElement('div');
+  builderBar.setAttribute('aria-label', '선체 커스텀 슬롯 건물 배치');
+  Object.assign(builderBar.style, {
+    position: 'absolute',
+    bottom: '6px',
+    left: '6px',
+    right: '6px',
+    zIndex: '2',
+    display: 'none',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '4px',
+    padding: '5px 8px',
+    border: '1px solid #e6a23c',
+    background: 'rgba(7, 10, 13, 0.92)',
+    font: '600 10.5px/1.3 ui-monospace, Consolas, monospace',
+    color: '#e6eef4',
+  });
+
+  const slotInfoSpan = document.createElement('span');
+  slotInfoSpan.style.color = '#fbbf24';
+
+  const buildBtnsWrap = document.createElement('div');
+  Object.assign(buildBtnsWrap.style, {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '3px',
+  });
+
+  for (const mod of CUSTOM_HULL_MODULES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = `+${mod.shortName}`;
+    btn.title = `${mod.name}: ${mod.effectSummary}`;
+    btn.dataset.customBuild = mod.id;
+    Object.assign(btn.style, {
+      padding: '2px 6px',
+      font: '600 10px/1.3 ui-monospace, Consolas, monospace',
+      cursor: 'pointer',
+      borderColor: mod.color,
+      color: mod.color,
+    });
+    buildBtnsWrap.append(btn);
+  }
+
+  const clearBtn = document.createElement('button');
+  clearBtn.type = 'button';
+  clearBtn.textContent = '비우기';
+  clearBtn.dataset.customClear = 'true';
+  Object.assign(clearBtn.style, {
+    padding: '2px 6px',
+    font: '600 10px/1.3 ui-monospace, Consolas, monospace',
+    cursor: 'pointer',
+    color: '#94a3b8',
+  });
+  buildBtnsWrap.append(clearBtn);
+
+  builderBar.append(slotInfoSpan, buildBtnsWrap);
+  container.replaceChildren(canvas, previewBar, builderBar);
 
   const renderer = new WebGLRenderer({
     canvas,
@@ -362,12 +550,20 @@ export const mountSpaceViewport = (
   const nebula = createNebulaBackdrop();
   const stars = createStarField();
   const miningDrones = new MiningDrones();
+  const ship = new GridRenderer(scene);
   scene.add(nebula.mesh, stars.points, miningDrones);
 
   let disposed = false;
-  let ship: GridRenderer | null = null;
-  let requestedModuleCount = 2;
+  let liveHullStage = 1;
   let activePreview: PreviewId = 'ship';
+  let debugBarCollapsed = false;
+  let selectedSlotIndex = 0;
+  let debugCustomSlots: Partial<Record<number, CustomHullModuleId>> = {
+    0: 'biodome',
+    1: 'thruster',
+    2: 'reactor',
+    3: 'compute',
+  };
   let debugCelestial: UpdatableCelestial | null = null;
   let controls: OrbitControlsType | null = null;
 
@@ -376,20 +572,69 @@ export const mountSpaceViewport = (
   let visible = true;
   let previousFrameTime = 0;
   let starScrollZ = 0;
+  let pointerDownPos = { x: 0, y: 0 };
 
   let worldState: ViewportWorldSnapshot = {
     navStatus: 'cruising',
     currentSpeedU: 0,
     droneCount: 2,
     starnBreakRatio: 0,
+    radarRadiusU: 120,
+    hullStage: 1,
+    customSlots: {},
     nodes: [],
   };
 
-  // 디버그 프리뷰 전용 캐시 (유형별 1개)
-  const debugPool = new Map<CelestialId, UpdatableCelestial>();
-  // 실시간 항해 전용 다중 천체 인스턴스 (노드 ID별 관리 -> 범위 이탈 시 즉시 dispose)
+  const debugPool = new Map<DebugPoolKey, UpdatableCelestial>();
   const worldCelestials = new Map<string, WorldCelestialEntry>();
   const pendingNodeIds = new Set<string>();
+  const tempMappedPos = new Vector3();
+
+  const getDisplayedHullStage = (): number => {
+    if (activePreview === 'ship') return liveHullStage;
+    return parseDebugHullStage(activePreview) ?? 0;
+  };
+
+  const getActiveSlotMap = (): Partial<Record<number, CustomHullModuleId>> =>
+    activePreview === 'ship' ? (worldState.customSlots ?? {}) : debugCustomSlots;
+
+  const syncBuilderBar = (): void => {
+    const stage = getDisplayedHullStage();
+    const slotCount = stage >= 4 ? getAvailableCustomSlotCount(stage) : 0;
+    if (slotCount <= 0) {
+      builderBar.style.display = 'none';
+      return;
+    }
+
+    if (selectedSlotIndex >= slotCount) {
+      selectedSlotIndex = 0;
+    }
+    ship.setSelectedSlot(selectedSlotIndex);
+
+    const slotMap = getActiveSlotMap();
+    const curModId = slotMap[selectedSlotIndex];
+    const curMod = CUSTOM_HULL_MODULES.find((m) => m.id === curModId);
+    slotInfoSpan.textContent = `슬롯 #${String(selectedSlotIndex + 1).padStart(2, '0')}/${slotCount} [${
+      curMod ? curMod.shortName : '빈 칸'
+    }] (3D 슬롯 클릭 선택)`;
+    builderBar.style.display = 'flex';
+  };
+
+  const getEffectiveRadarRadiusU = (): number => {
+    if (
+      typeof worldState.radarRadiusU === 'number' &&
+      Number.isFinite(worldState.radarRadiusU) &&
+      worldState.radarRadiusU > 0
+    ) {
+      return Math.max(120, worldState.radarRadiusU);
+    }
+    let maxDist = 120;
+    for (const n of worldState.nodes) {
+      const d = Math.hypot(n.relForward, n.relRight);
+      if (d > maxDist) maxDist = d;
+    }
+    return maxDist;
+  };
 
   const render = (): void => {
     renderer.render(scene, camera);
@@ -409,7 +654,8 @@ export const mountSpaceViewport = (
       return;
     }
     if (activePreview !== 'ship') {
-      status.textContent = '디버그 프리뷰';
+      const opt = PREVIEW_OPTIONS.find((o) => o.id === activePreview);
+      status.textContent = `디버그: ${opt?.label ?? activePreview}`;
       return;
     }
     const count = worldState.nodes.length;
@@ -417,44 +663,89 @@ export const mountSpaceViewport = (
       worldState.navStatus === 'traveling'
         ? `변침 접근 중 · ${Math.round(worldState.currentSpeedU)}U/s`
         : worldState.navStatus === 'docked'
-          ? `드론 ${worldState.droneCount}기 채굴 중`
+          ? `드론 ${Math.floor(worldState.droneCount).toLocaleString('ko-KR')}기 채굴 중`
           : worldState.navStatus === 'cruising'
-            ? `심우주 순항 · 천체 ${count}개 관측`
+            ? `선체 ${liveHullStage}단계 · 천체 ${count}개 관측`
             : `정지 대기 · 천체 ${count}개 관측`;
   };
 
-  const resetCamera = (): void => {
-    if (activePreview === 'ship') {
-      camera.position.set(...DEFAULT_CAMERA_POS);
-      controls?.target.set(...DEFAULT_CAMERA_TARGET);
+  const applyCameraFramingForPreview = (previewId: PreviewId, hullStage: number): void => {
+    if (previewId === 'ship' || previewId.startsWith('hull-')) {
+      if (hullStage >= 9) {
+        if (controls) controls.minDistance = 6.0;
+        camera.position.set(-11.2, 7.6, -13.5);
+        controls?.target.set(0, 0, 0);
+      } else if (hullStage >= 8) {
+        if (controls) controls.minDistance = 5.5;
+        camera.position.set(-9.5, 6.8, -11.5);
+        controls?.target.set(0, 0, 0);
+      } else if (hullStage >= 5) {
+        if (controls) controls.minDistance = 4.5;
+        camera.position.set(-7.8, 5.4, -9.2);
+        controls?.target.set(0, 0, 0);
+      } else {
+        if (controls) controls.minDistance = 3.0;
+        camera.position.set(...DEFAULT_CAMERA_POS);
+        controls?.target.set(...DEFAULT_CAMERA_TARGET);
+      }
+    } else if (previewId === 'drones') {
+      if (controls) controls.minDistance = 3.0;
+      camera.position.set(-6.8, 4.2, -5.5);
+      controls?.target.set(0, 0.2, 3.2);
+    } else if (previewId === 'skybox') {
+      if (controls) controls.minDistance = 1.0;
+      camera.position.set(0, 0, -6);
+      controls?.target.set(0, 0, 20);
     } else {
+      if (controls) controls.minDistance = 2.4;
       camera.position.set(5.4, 3.6, 6.8);
       controls?.target.set(0, 0, 0);
     }
     controls?.update();
+  };
+
+  const applyLiveHullStage = (stage: number): void => {
+    const clamped = Number.isFinite(stage)
+      ? Math.max(1, Math.min(9, Math.floor(stage)))
+      : 1;
+    const prevStage = liveHullStage;
+    liveHullStage = clamped;
+
+    if (activePreview === 'ship') {
+      ship.setHullStage(clamped);
+      ship.setCustomSlots(worldState.customSlots ?? {});
+      syncBuilderBar();
+      if (controls && ((clamped >= 5 && prevStage < 5) || (clamped < 5 && prevStage >= 5))) {
+        applyCameraFramingForPreview('ship', clamped);
+      }
+    }
+  };
+
+  const resetCamera = (): void => {
+    const debugStage = parseDebugHullStage(activePreview);
+    applyCameraFramingForPreview(activePreview, debugStage ?? liveHullStage);
     if (userPaused && visible && !disposed) render();
   };
 
-  const instantiateCelestial = async (kind: RadarNodeKind): Promise<UpdatableCelestial> => {
-    const id = kindToCelestialId(kind);
-    if (id === 'debris') {
+  const instantiateCelestialByPoolKey = async (key: DebugPoolKey): Promise<UpdatableCelestial> => {
+    if (key === 'debris-field' || key === 'ice-comet' || key === 'ore-asteroid') {
       const cluster = new DebrisClusterObject();
-      cluster.setVariant(kind as 'debris-field' | 'ice-comet' | 'ore-asteroid');
+      cluster.setVariant(key as DebrisVariant);
       return cluster;
     }
-    if (id === 'star') {
+    if (key === 'star') {
       const { StarObject } = await import('./celestials/StarObject');
       return new StarObject();
     }
-    if (id === 'neutron-star') {
+    if (key === 'neutron-star') {
       const { NeutronStarObject } = await import('./celestials/NeutronStarObject');
       return new NeutronStarObject();
     }
-    if (id === 'black-hole') {
+    if (key === 'black-hole') {
       const { BlackHoleObject } = await import('./celestials/BlackHoleObject');
       return new BlackHoleObject();
     }
-    if (id === 'starn') {
+    if (key === 'starn') {
       const { StarnObject } = await import('./celestials/StarnObject');
       return new StarnObject();
     }
@@ -462,26 +753,31 @@ export const mountSpaceViewport = (
     return new GasGiantObject();
   };
 
-  const loadDebugCelestial = async (id: CelestialId): Promise<UpdatableCelestial | null> => {
-    const existing = debugPool.get(id);
+  const loadDebugCelestial = async (key: DebugPoolKey): Promise<UpdatableCelestial | null> => {
+    const existing = debugPool.get(key);
     if (existing) return existing;
-    const sampleKind: RadarNodeKind = id === 'debris' ? 'debris-field' : id;
-    const obj = await instantiateCelestial(sampleKind);
+    const obj = await instantiateCelestialByPoolKey(key);
     if (disposed) {
       obj.dispose();
       return null;
     }
     obj.visible = false;
-    debugPool.set(id, obj);
+    debugPool.set(key, obj);
     scene.add(obj);
     return obj;
   };
 
-  /** 레이더에 잡힌 모든 주변 천체를 3D 씬과 1:1 동기화 (이탈 노드는 즉시 제거·해제) */
   const syncWorldCelestials = (): void => {
-    const activeIds = new Set(worldState.nodes.map((n) => n.id));
+    if (typeof worldState.hullStage === 'number' && worldState.hullStage !== liveHullStage) {
+      applyLiveHullStage(worldState.hullStage);
+    } else if (activePreview === 'ship') {
+      ship.setCustomSlots(worldState.customSlots ?? {});
+      syncBuilderBar();
+    }
 
-    // 1. 관측 반경 밖으로 사라진 천체 제거
+    const activeIds = new Set(worldState.nodes.map((n) => n.id));
+    const effectiveRadiusU = getEffectiveRadarRadiusU();
+
     for (const [id, entry] of worldCelestials.entries()) {
       if (!activeIds.has(id)) {
         scene.remove(entry.object);
@@ -490,16 +786,12 @@ export const mountSpaceViewport = (
       }
     }
 
-    // 2. 현재 레이더 천체들의 상대 3D 좌표 갱신 또는 신규 생성
     for (const node of worldState.nodes) {
-      // Three.js 좌표계: 전방 = +Z, 우측 = -X, 상하 = Y
-      const posX = -node.relRight * RADAR_TO_3D_SCALE;
-      const posY = node.alt;
-      const posZ = node.relForward * RADAR_TO_3D_SCALE;
+      mapRadarNodeTo3D(node, effectiveRadiusU, tempMappedPos);
 
       const existing = worldCelestials.get(node.id);
       if (existing) {
-        existing.targetPos.set(posX, posY, posZ);
+        existing.targetPos.copy(tempMappedPos);
         existing.isDocked = node.isDocked;
         existing.object.visible = activePreview === 'ship';
         if (existing.kind === 'starn' && 'setBreakRatio' in existing.object) {
@@ -511,7 +803,8 @@ export const mountSpaceViewport = (
       if (pendingNodeIds.has(node.id)) continue;
       pendingNodeIds.add(node.id);
 
-      void instantiateCelestial(node.kind)
+      const poolKey = kindToPoolKey(node.kind);
+      void instantiateCelestialByPoolKey(poolKey)
         .then((obj) => {
           pendingNodeIds.delete(node.id);
           const stillAlive = worldState.nodes.find((n) => n.id === node.id);
@@ -520,11 +813,13 @@ export const mountSpaceViewport = (
             return;
           }
 
-          const sx = -stillAlive.relRight * RADAR_TO_3D_SCALE;
-          const sy = stillAlive.alt;
-          const sz = stillAlive.relForward * RADAR_TO_3D_SCALE;
+          const initialPos = mapRadarNodeTo3D(
+            stillAlive,
+            getEffectiveRadarRadiusU(),
+            new Vector3(),
+          );
 
-          obj.position.set(sx, sy, sz);
+          obj.position.copy(initialPos);
           obj.scale.setScalar(getWorldScaleForKind(node.kind));
           obj.visible = activePreview === 'ship';
           if (node.kind === 'starn' && 'setBreakRatio' in obj) {
@@ -536,7 +831,7 @@ export const mountSpaceViewport = (
             id: node.id,
             kind: node.kind,
             object: obj,
-            targetPos: new Vector3(sx, sy, sz),
+            targetPos: initialPos.clone(),
             isDocked: stillAlive.isDocked,
           });
         })
@@ -550,40 +845,79 @@ export const mountSpaceViewport = (
 
   const selectPreview = (previewId: PreviewId): void => {
     activePreview = previewId;
-    const buttonNodes = previewBar.querySelectorAll<HTMLButtonElement>('[data-preview]');
+    const buttonNodes = tabsWrap.querySelectorAll<HTMLButtonElement>('[data-preview]');
     buttonNodes.forEach((button) => {
       const selected = button.dataset.preview === previewId;
       button.setAttribute('aria-pressed', String(selected));
-      button.style.background = selected
-        ? 'rgba(95, 165, 148, 0.42)'
-        : 'rgba(12, 18, 24, 0.88)';
     });
 
-    const isShipMode = previewId === 'ship';
-    if (ship) ship.group.visible = isShipMode;
-    for (const entry of worldCelestials.values()) entry.object.visible = isShipMode;
+    for (const entry of worldCelestials.values()) entry.object.visible = previewId === 'ship';
     for (const c of debugPool.values()) c.visible = false;
     debugCelestial = null;
+    miningDrones.visible = false;
 
-    if (isShipMode) {
+    if (previewId === 'ship') {
+      ship.group.visible = true;
+      ship.setHullStage(liveHullStage);
+      ship.setCustomSlots(worldState.customSlots ?? {});
+      syncBuilderBar();
       resetCamera();
       updateStatus();
       render();
       return;
     }
 
-    miningDrones.visible = false;
-    const celestialId: CelestialId =
+    const debugHullStage = parseDebugHullStage(previewId);
+    if (debugHullStage !== null) {
+      ship.group.visible = true;
+      ship.setHullStage(debugHullStage);
+      ship.setCustomSlots(debugCustomSlots);
+      syncBuilderBar();
+      resetCamera();
+      updateStatus();
+      render();
+      return;
+    }
+
+    builderBar.style.display = 'none';
+
+    if (previewId === 'skybox') {
+      ship.group.visible = false;
+      resetCamera();
+      updateStatus();
+      render();
+      return;
+    }
+
+    if (previewId === 'drones') {
+      ship.group.visible = true;
+      ship.setHullStage(2);
+      resetCamera();
+      updateStatus();
+      void loadDebugCelestial('ore-asteroid').then((targetAsteroid) => {
+        if (!targetAsteroid || disposed || activePreview !== 'drones') return;
+        targetAsteroid.position.copy(DEBUG_DRONE_TARGET);
+        targetAsteroid.scale.setScalar(1.15);
+        targetAsteroid.visible = true;
+        debugCelestial = targetAsteroid;
+        miningDrones.update(performance.now() / 1_000, true, 1_250, DEBUG_DRONE_TARGET);
+        render();
+      });
+      return;
+    }
+
+    ship.group.visible = false;
+    const poolKey: DebugPoolKey =
       previewId === 'starn-shell' ||
       previewId === 'starn-peeled' ||
       previewId === 'starn-white'
         ? 'starn'
         : previewId;
 
-    status.textContent = '천체 프리뷰 로딩 중';
-    void loadDebugCelestial(celestialId).then((celestial) => {
+    status.textContent = '3D 오브젝트 로딩 중';
+    void loadDebugCelestial(poolKey).then((celestial) => {
       if (!celestial || disposed || activePreview !== previewId) return;
-      if (celestialId === 'starn' && 'setBreakRatio' in celestial) {
+      if (poolKey === 'starn' && 'setBreakRatio' in celestial) {
         const ratio =
           previewId === 'starn-white' ? 1 : previewId === 'starn-peeled' ? 0.42 : 0;
         (celestial as StarnObject).setBreakRatio(ratio);
@@ -598,16 +932,86 @@ export const mountSpaceViewport = (
     });
   };
 
+  const applyCustomModuleChoice = (moduleId: CustomHullModuleId | null): void => {
+    if (activePreview === 'ship') {
+      const next = { ...(worldState.customSlots ?? {}) };
+      if (moduleId === null) delete next[selectedSlotIndex];
+      else next[selectedSlotIndex] = moduleId;
+      worldState.customSlots = next;
+      ship.setCustomSlots(next);
+      callbacks.onSelectCustomModule?.(selectedSlotIndex, moduleId);
+    } else {
+      const next = { ...debugCustomSlots };
+      if (moduleId === null) delete next[selectedSlotIndex];
+      else next[selectedSlotIndex] = moduleId;
+      debugCustomSlots = next;
+      ship.setCustomSlots(next);
+    }
+    syncBuilderBar();
+    if (userPaused && visible && !disposed) render();
+  };
+
   const handlePreviewClick = (event: MouseEvent): void => {
     const target = event.target;
     if (!(target instanceof Element)) return;
+
+    if (target.closest('[data-debug-collapse]')) {
+      debugBarCollapsed = !debugBarCollapsed;
+      tabsWrap.style.display = debugBarCollapsed ? 'none' : 'flex';
+      collapseBtn.textContent = debugBarCollapsed ? '펼치기' : '접기';
+      return;
+    }
+
     const button = target.closest<HTMLButtonElement>('[data-preview]');
     const previewId = button?.dataset.preview as PreviewId | undefined;
     if (previewId && PREVIEW_OPTIONS.some((option) => option.id === previewId)) {
       selectPreview(previewId);
     }
   };
+
+  const handleBuilderClick = (event: MouseEvent): void => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const buildBtn = target.closest<HTMLButtonElement>('[data-custom-build]');
+    if (buildBtn?.dataset.customBuild) {
+      applyCustomModuleChoice(buildBtn.dataset.customBuild as CustomHullModuleId);
+      return;
+    }
+
+    if (target.closest('[data-custom-clear]')) {
+      applyCustomModuleChoice(null);
+    }
+  };
+
+  const handleCanvasPointerDown = (event: PointerEvent): void => {
+    pointerDownPos = { x: event.clientX, y: event.clientY };
+  };
+
+  const handleCanvasPointerUp = (event: PointerEvent): void => {
+    const dist = Math.hypot(
+      event.clientX - pointerDownPos.x,
+      event.clientY - pointerDownPos.y,
+    );
+    if (dist > 6) return;
+
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const ndcX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    const picked = ship.pickSlotAtNdc(ndcX, ndcY, camera);
+    if (picked !== null) {
+      selectedSlotIndex = picked;
+      syncBuilderBar();
+      if (userPaused && visible && !disposed) render();
+    }
+  };
+
   previewBar.addEventListener('click', handlePreviewClick);
+  builderBar.addEventListener('click', handleBuilderClick);
+  canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+  canvas.addEventListener('pointerup', handleCanvasPointerUp);
   canvas.addEventListener('dblclick', resetCamera);
 
   const handleControlsChange = (): void => {
@@ -623,26 +1027,25 @@ export const mountSpaceViewport = (
     previousFrameTime = now;
 
     const totalSeconds = now / 1_000;
+    const effectiveRadiusU = getEffectiveRadarRadiusU();
     const speed3D =
       activePreview === 'ship'
-        ? worldState.currentSpeedU * RADAR_TO_3D_SCALE
+        ? Math.min(36, worldState.currentSpeedU * (FAR_MAX_3D / effectiveRadiusU))
         : 5.5;
 
-    // 배경 별빛 흐름도 실제 함선 추진 속도와 물리적으로 동기화
-    starScrollZ += Math.max(0.8, speed3D * 2.1) * elapsedSeconds;
+    starScrollZ += Math.min(48, Math.max(0.8, speed3D * 2.1)) * elapsedSeconds;
     nebula.material.uniforms.uTime.value = totalSeconds;
     stars.material.uniforms.uTime.value = totalSeconds;
     stars.material.uniforms.uOffsetZ.value = starScrollZ;
 
     if (activePreview === 'ship') {
-      ship?.update(totalSeconds);
+      ship.update(totalSeconds);
 
       let dockedPos: Vector3 | null = null;
       const lerpFactor = 1 - Math.exp(-12 * elapsedSeconds);
 
       for (const entry of worldCelestials.values()) {
-        // 100ms 틱 사이 프레임에도 실제 함선 속도만큼 Z축 외삽 후 부드럽게 보간
-        if (speed3D > 0) {
+        if (speed3D > 0 && !entry.isDocked) {
           entry.targetPos.z -= speed3D * elapsedSeconds;
         }
         entry.object.position.lerp(entry.targetPos, lerpFactor);
@@ -657,8 +1060,14 @@ export const mountSpaceViewport = (
         totalSeconds,
         dronesActive,
         worldState.droneCount,
-        dockedPos ?? new Vector3(0, 0, 5),
+        dockedPos ?? DEFAULT_DRONE_TARGET,
       );
+    } else if (parseDebugHullStage(activePreview) !== null) {
+      ship.update(totalSeconds);
+    } else if (activePreview === 'drones') {
+      ship.update(totalSeconds);
+      debugCelestial?.update(elapsedSeconds, totalSeconds, camera);
+      miningDrones.update(totalSeconds, true, 1_250, DEBUG_DRONE_TARGET);
     } else {
       debugCelestial?.update(elapsedSeconds, totalSeconds, camera);
     }
@@ -704,21 +1113,7 @@ export const mountSpaceViewport = (
   document.addEventListener('visibilitychange', handleVisibilityChange);
   syncLoop();
   resize();
-
-  void import('./GridRenderer')
-    .then(({ GridRenderer: ShipRenderer }) => {
-      if (disposed) return;
-      ship = new ShipRenderer(scene);
-      ship.setModuleCount(requestedModuleCount);
-      ship.group.visible = activePreview === 'ship';
-      render();
-    })
-    .catch((error: unknown) => {
-      if (activePreview !== 'ship') return;
-      status.textContent = `개척선 프리뷰 로드 실패: ${
-        error instanceof Error ? error.message : '알 수 없는 오류'
-      }`;
-    });
+  render();
 
   void import('three/addons/controls/OrbitControls.js')
     .then(({ OrbitControls }) => {
@@ -727,7 +1122,7 @@ export const mountSpaceViewport = (
       controls.enableDamping = true;
       controls.dampingFactor = 0.065;
       controls.enableZoom = true;
-      controls.minDistance = 3.2;
+      controls.minDistance = liveHullStage >= 5 ? 4.5 : 3.0;
       controls.maxDistance = 42;
       controls.minPolarAngle = 0.08;
       controls.maxPolarAngle = Math.PI - 0.08;
@@ -756,8 +1151,11 @@ export const mountSpaceViewport = (
       syncLoop();
     },
     setModuleCount: (count) => {
-      requestedModuleCount = count;
-      ship?.setModuleCount(count);
+      ship.setModuleCount(count);
+    },
+    setHullStage: (stage) => {
+      applyLiveHullStage(stage);
+      if (userPaused && visible && !disposed) render();
     },
     syncWorld: (snapshot) => {
       worldState = snapshot;
@@ -771,7 +1169,7 @@ export const mountSpaceViewport = (
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       controls?.removeEventListener('change', handleControlsChange);
       controls?.dispose();
-      ship?.dispose();
+      ship.dispose();
       miningDrones.dispose();
       worldCelestials.forEach((entry) => entry.object.dispose());
       worldCelestials.clear();
@@ -784,8 +1182,12 @@ export const mountSpaceViewport = (
       renderer.dispose();
       renderer.forceContextLoss();
       previewBar.removeEventListener('click', handlePreviewClick);
+      builderBar.removeEventListener('click', handleBuilderClick);
+      canvas.removeEventListener('pointerdown', handleCanvasPointerDown);
+      canvas.removeEventListener('pointerup', handleCanvasPointerUp);
       canvas.removeEventListener('dblclick', resetCamera);
       previewBar.remove();
+      builderBar.remove();
       canvas.remove();
       container.style.position = previousContainerPosition;
     },

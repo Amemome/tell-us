@@ -5,8 +5,11 @@ import {
   ensureRadarNodes,
   getActiveDroneCount,
   getCurrentShipSpeed,
+  getRadarRadius,
 } from './sim/radar';
 import { getTotalBuiltModules } from './sim/progression';
+import { setHullCustomSlot } from './sim/structures';
+import { getHighestStageInTree } from './sim/techTree';
 import { mountHud } from './ui/hud';
 import type {
   SpaceViewportHandle,
@@ -51,6 +54,10 @@ const persist = (): void => {
 let viewport: SpaceViewportHandle | null = null;
 let viewportVisible = true;
 let appDisposed = false;
+
+const getCurrentHullStage = (): number =>
+  Math.max(1, getHighestStageInTree(state, 'megastructure-grid'));
+
 const buildWorldSnapshot = (): ViewportWorldSnapshot => {
   const cosH = Math.cos(state.radar.shipHeadingRad);
   const sinH = Math.sin(state.radar.shipHeadingRad);
@@ -74,6 +81,9 @@ const buildWorldSnapshot = (): ViewportWorldSnapshot => {
     currentSpeedU: getCurrentShipSpeed(state),
     droneCount: getActiveDroneCount(state),
     starnBreakRatio: state.starn.shellBroken ? 1 : state.starn.breakProgress,
+    radarRadiusU: getRadarRadius(state),
+    hullStage: getCurrentHullStage(),
+    customSlots: { ...state.hullCustomSlots },
     nodes,
   };
 };
@@ -81,6 +91,7 @@ const buildWorldSnapshot = (): ViewportWorldSnapshot => {
 const syncViewportFromState = (): void => {
   ensureRadarNodes(state);
   recalculateDerivedStats(state);
+  viewport?.setHullStage(getCurrentHullStage());
   viewport?.setModuleCount(getTotalBuiltModules(state));
   viewport?.syncWorld(buildWorldSnapshot());
 };
@@ -114,7 +125,14 @@ if (!viewportContainer || !viewportStatus || !observationButton) {
 void import('./render/SpaceViewport')
   .then(({ mountSpaceViewport }) => {
     if (appDisposed) return;
-    viewport = mountSpaceViewport(viewportContainer, viewportStatus);
+    viewport = mountSpaceViewport(viewportContainer, viewportStatus, {
+      onSelectCustomModule: (slotIndex, moduleId) => {
+        if (setHullCustomSlot(state, slotIndex, moduleId)) {
+          recalculateDerivedStats(state);
+          window.dispatchEvent(new Event('earth-two-hud-update'));
+        }
+      },
+    });
     syncViewportFromState();
     viewport.setVisible(viewportVisible);
   })
@@ -130,7 +148,7 @@ if (startupMessage) {
   const status = root.querySelector<HTMLElement>('[data-save-status]');
   if (status) status.textContent = startupMessage;
 }
-// simulationInterval 안에서 tick 직후 뷰포트 천체 좌표를 10Hz로 동기화 (3D는 60fps 보간)
+
 let lastTickAt = performance.now();
 const simulationInterval = window.setInterval(() => {
   const now = performance.now();
@@ -157,6 +175,7 @@ const autosaveInterval = window.setInterval(() => {
 
 const hudInterval = window.setInterval(() => {
   window.dispatchEvent(new Event('earth-two-hud-update'));
+  viewport?.setHullStage(getCurrentHullStage());
   viewport?.setModuleCount(getTotalBuiltModules(state));
   viewport?.syncWorld(buildWorldSnapshot());
 }, 200);

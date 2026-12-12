@@ -22,6 +22,8 @@ import {
   type RecipeId,
   type ResourceId,
 } from '../sim/state';
+import { getHullStageMultiplier, getHullStageSpec } from '../sim/structures';
+import { getHighestStageInTree } from '../sim/techTree';
 import { mountFeaturePanels } from './panels';
 import { mountRadarPanel } from './radarPanel';
 
@@ -189,7 +191,7 @@ export const mountHud = (
           <div data-radar-slot></div>
         </div>
 
-        <!-- 우측: 직관적인 함교 제어 패널 -->
+        <!-- 우측: 함교 제어 패널 -->
         <aside class="side-drawer right-drawer" data-right-drawer>
           <button
             type="button"
@@ -226,7 +228,7 @@ export const mountHud = (
             <div class="bridge-block">
               <button type="button" class="overdrive-btn" data-overdrive-btn>
                 <span class="overdrive-main">
-                  <strong>⚡ 코어 오버드라이브 (×2)</strong>
+                  <strong>▲ 코어 오버드라이브 (×2)</strong>
                   <small data-overdrive-meta>15초간 항해 · 채굴 · 해독 2배</small>
                 </span>
                 <span class="overdrive-cost" data-overdrive-cost></span>
@@ -236,17 +238,17 @@ export const mountHud = (
               </div>
             </div>
 
-            <!-- 3. 드론 편대 & 자동화 제어 -->
+            <!-- 3. 선체 등급 · 편대 텔레메트리 -->
             <div class="bridge-block">
-              <h3 class="bridge-subhead">편대 · 자동화</h3>
+              <h3 class="bridge-subhead">선체 · 편대 계기</h3>
               <div class="bridge-telemetry">
+                <div class="tele-box">
+                  <span>선체 규격</span>
+                  <b data-tele-hull>1단계 (×1)</b>
+                </div>
                 <div class="tele-box">
                   <span>출격 드론</span>
                   <b data-tele-drones>2기</b>
-                </div>
-                <div class="tele-box">
-                  <span>채굴 배율</span>
-                  <b data-tele-mining>×1.0</b>
                 </div>
                 <div class="tele-box">
                   <span>현재 속도</span>
@@ -473,7 +475,6 @@ export const mountHud = (
       meter.style.width = `${ratio}%`;
     }
 
-    // 자원 섹터 갱신
     for (const sector of RESOURCE_SECTORS) {
       const groupEl = root.querySelector<HTMLElement>(`[data-sector-group="${sector.id}"]`);
       if (!groupEl) continue;
@@ -506,7 +507,6 @@ export const mountHud = (
       groupEl.hidden = !sectorVisible || !anyVisibleRow;
     }
 
-    // 함교 제어 패널 갱신
     const activeModeMeta =
       BRIDGE_MODES.find((m) => m.id === state.bridge.mode) ?? BRIDGE_MODES[0];
     updateText('[data-bridge-badge]', activeModeMeta.name);
@@ -537,9 +537,19 @@ export const mountHud = (
       odBar.hidden = true;
     }
 
+    const hullStage = Math.max(1, getHighestStageInTree(state, 'megastructure-grid'));
+    const hullSpec = getHullStageSpec(hullStage);
+    const hullMult = getHullStageMultiplier(state);
     const docked = getDockedNode(state);
-    updateText('[data-tele-drones]', `${getActiveDroneCount(state)}기${docked ? ' 채굴' : ''}`);
-    updateText('[data-tele-mining]', `×${getDroneMiningPower(state).toFixed(1)}`);
+
+    updateText(
+      '[data-tele-hull]',
+      `${hullSpec.stage}단계 (×${formatNumber(hullMult)})`,
+    );
+    updateText(
+      '[data-tele-drones]',
+      `${getActiveDroneCount(state)}기${docked ? ' 채굴' : ''} (×${getDroneMiningPower(state).toFixed(1)})`,
+    );
     updateText('[data-tele-speed]', `${Math.round(getCurrentShipSpeed(state))} U/s`);
     updateText('[data-tele-obs]', `Lv.${getObservationLevel(state)}`);
 
@@ -574,5 +584,3 @@ export const mountHud = (
     featurePanels.dispose();
   };
 };
-
-

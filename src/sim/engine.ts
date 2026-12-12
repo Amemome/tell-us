@@ -15,64 +15,79 @@ import {
 } from './recipes';
 import type { GameState, RecipeId, ResourceId } from './state';
 import { RESOURCE_IDS } from './state';
-import { getStructureCount } from './structures';
-import { getTechLevel, getTreeTotalLevels } from './techTree';
+import {
+  getCustomHullModuleCount,
+  getHullStageMultiplier,
+  getStructureCount,
+} from './structures';
+import { getHighestStageInTree, getTechLevel, getTreeTotalLevels } from './techTree';
 
 const OVERFLOW_ENERGY_PER_UNIT = new Decimal(0.1);
 const OVERFLOW_PROPELLANT_PER_UNIT = new Decimal(0.05);
 
 export const recalculateDerivedStats = (state: GameState): void => {
-  const awakened = new Set(state.progression.awakenedExperts);
   const bridgeMult = getBridgeMultipliers(state);
+  const hullStage = Math.max(1, getHighestStageInTree(state, 'megastructure-grid'));
+  const hullMult = getHullStageMultiplier(state);
+  state.hullMultiplier = hullMult;
+
+  const customBiodomes = getCustomHullModuleCount(state, 'biodome');
+  const customReactors = getCustomHullModuleCount(state, 'reactor');
+  const customGravity = getCustomHullModuleCount(state, 'gravity');
 
   const storageLevels = getTreeTotalLevels(state, 'matter-storage');
   const cargoPods = getStructureCount(state, 'cargo-pod');
   const planckMult = 1 + state.starn.tuningLevels['planck-length'] * 0.4;
-  const ecologistBonus = awakened.has('ecologist') ? 1.25 : 1;
 
   state.storageCapacity = new Decimal(1_000)
     .mul(1 + storageLevels * 0.35)
-    .mul(1 + cargoPods * 0.45)
-    .mul(planckMult * ecologistBonus)
+    .mul(1 + cargoPods * 0.45 + customBiodomes * 0.15)
+    .mul(planckMult * Math.sqrt(hullMult))
     .floor();
 
   const reactorCount = getStructureCount(state, 'reactor');
   const powerLevels = getTreeTotalLevels(state, 'power-transmission');
-  const directorBonus = awakened.has('reactor-director') ? 45 : 0;
   const fuelBonus = state.resources.enrichedFuel.gt(0) ? 25 : 0;
   const energyTuning = 1 + state.starn.tuningLevels['energy-conversion'] * 0.3;
 
-  state.powerOutputMW = new Decimal(80 + directorBonus + fuelBonus)
+  state.powerOutputMW = new Decimal(80 + fuelBonus)
     .plus(reactorCount * 65)
     .plus(powerLevels * 18)
-    .mul(energyTuning);
+    .mul(energyTuning * (1 + customReactors * 0.22) * hullMult);
 
   for (const id of RESOURCE_IDS) {
     state.miningRatesPerSecond[id] = new Decimal(0);
   }
 
-  state.miningRatesPerSecond.hydrogen = new Decimal(0.35);
-  state.miningRatesPerSecond.interstellarDebris = new Decimal(0.25);
+  state.miningRatesPerSecond.hydrogen = new Decimal(0.35).mul(hullMult);
+  state.miningRatesPerSecond.interstellarDebris = new Decimal(0.25).mul(hullMult);
+
+  // 9단계(초월 테서랙트: 백색 차원문 성계): 중앙 백색 특이점 코어에서 다린 자가 응축
+  if (hullStage >= 9) {
+    state.miningRatesPerSecond.darin = new Decimal(0.25).mul(
+      1 + state.starn.tuningLevels['energy-conversion'] * 0.25,
+    );
+  }
 
   const biodomes = getStructureCount(state, 'biodome');
   const ecoLevels = getTreeTotalLevels(state, 'ecology-biodomes');
   const cultureMult =
-    (awakened.has('ecologist') ? 1.5 : 1) *
-    (1 + biodomes * 0.35 + ecoLevels * 0.15) *
-    bridgeMult.cultureMult;
+    (1 + biodomes * 0.35 + ecoLevels * 0.15 + customBiodomes * 0.25) *
+    bridgeMult.cultureMult *
+    hullMult;
   state.miningRatesPerSecond.cultureData = new Decimal(0.06).mul(cultureMult);
 
   if (state.radar.navStatus === 'docked') {
     const docked = getDockedNode(state);
     if (docked) {
-      const dronePower = getDroneMiningPower(state);
-      const gravPhysicist = awakened.has('gravity-physicist') ? 1.35 : 1;
+      const dronePower =
+        getDroneMiningPower(state) * (1 + customGravity * 0.2) * hullMult;
 
       for (const [resId, baseRate] of Object.entries(docked.baseRates)) {
         const id = resId as ResourceId;
         let mult = dronePower;
         if (docked.kind === 'starn' && id === 'darin') {
-          mult *= (state.starn.shellBroken ? 12 : 1) * gravPhysicist;
+          mult *= state.starn.shellBroken ? 12 : 1;
         }
         state.miningRatesPerSecond[id] = state.miningRatesPerSecond[id].plus(
           new Decimal(baseRate ?? 0).mul(mult),
@@ -83,7 +98,7 @@ export const recalculateDerivedStats = (state: GameState): void => {
 
   if (getTechLevel(state, 'deep-space-observation', 2) >= 1) {
     state.miningRatesPerSecond.alienHardDrive = state.miningRatesPerSecond.alienHardDrive.plus(
-      new Decimal(0.002),
+      new Decimal(0.002).mul(Math.sqrt(hullMult)),
     );
   }
 };
@@ -109,8 +124,9 @@ const addMinedResources = (state: GameState, elapsedSeconds: number): void => {
   }
 };
 
-/** 수동 슬라이더 대신 해금된 소재를 백그라운드에서 균등 자동 합성 */
 const runAutoFabrication = (state: GameState, elapsedSeconds: number): void => {
+  const hullStage = Math.max(1, getHighestStageInTree(state, 'megastructure-grid'));
+
   const structureLoad = state.structures.reduce((sum, s) => {
     const loadMap: Record<string, number> = {
       biodome: 12,
@@ -139,18 +155,28 @@ const runAutoFabrication = (state: GameState, elapsedSeconds: number): void => {
 
   const demand = fabDemand.plus(structureLoad);
   state.totalPowerDemandMW = demand;
-  state.operationSpeed = demand.lte(0)
-    ? 1
-    : Decimal.min(1, state.powerOutputMW.div(demand)).toNumber();
+
+  // 9단계(비케플러 상수 고정계): 열역학·관성 상수 재작성으로 전력 부하 감속 페널티 완전 소멸
+  if (hullStage >= 9) {
+    state.operationSpeed = 1;
+  } else {
+    state.operationSpeed = demand.lte(0)
+      ? 1
+      : Decimal.min(1, state.powerOutputMW.div(demand)).toNumber();
+  }
 
   if (unlockedRecipes.length === 0) return;
 
   const refineryCount = getStructureCount(state, 'refinery');
-  const engineerBonus = state.progression.awakenedExperts.includes('chief-engineer') ? 1.25 : 1;
+  const customRefineries = getCustomHullModuleCount(state, 'refinery');
+  const hullMult = getHullStageMultiplier(state);
   const bridgeMult = getBridgeMultipliers(state);
   const fabBoost = state.bridge.mode === 'mining' ? 1.5 : 1.0;
   const speedMultiplier =
-    (1 + refineryCount * 0.25) * engineerBonus * fabBoost * (bridgeMult.overdriveActive ? 1.5 : 1);
+    (1 + refineryCount * 0.25 + customRefineries * 0.2) *
+    fabBoost *
+    (bridgeMult.overdriveActive ? 1.5 : 1) *
+    hullMult;
 
   const shareWork = (elapsedSeconds * state.operationSpeed * speedMultiplier) / unlockedRecipes.length;
   for (const recipe of unlockedRecipes) {
@@ -178,5 +204,3 @@ export const setRefineryShare = (
   if (!Number.isFinite(share)) return;
   state.refineryShares[recipeId] = Math.min(100, Math.max(0, share));
 };
-
-

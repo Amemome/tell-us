@@ -5,7 +5,11 @@ import type {
   RadarNodeKind,
   ResourceId,
 } from './state';
-import { getStructureCount } from './structures';
+import {
+  getCustomHullModuleCount,
+  getHullStageMultiplier,
+  getStructureCount,
+} from './structures';
 import { getHighestStageInTree, getTreeTotalLevels } from './techTree';
 
 export type RadarKindMeta = {
@@ -124,8 +128,17 @@ export const getRadarRadius = (state: GameState): number => {
 export const getShipMaxSpeed = (state: GameState): number => {
   const propLevels = getTreeTotalLevels(state, 'propulsion-navigation');
   const lightSpeedMult = 1 + state.starn.tuningLevels['light-speed-limit'] * 0.35;
+  const customThrusters = getCustomHullModuleCount(state, 'thruster');
+  const hullMult = Math.sqrt(getHullStageMultiplier(state));
   const { speedMult } = getBridgeMultipliers(state);
-  return 11 * (1 + propLevels * 0.22) * lightSpeedMult * speedMult;
+  return (
+    11 *
+    (1 + propLevels * 0.22) *
+    (1 + customThrusters * 0.18) *
+    lightSpeedMult *
+    hullMult *
+    speedMult
+  );
 };
 
 export const getCurrentShipSpeed = (state: GameState): number => {
@@ -143,9 +156,8 @@ export const getActiveDroneCount = (state: GameState): number => {
 export const getDroneMiningPower = (state: GameState): number => {
   const miningLevels = getTreeTotalLevels(state, 'mining-capture');
   const drones = getActiveDroneCount(state);
-  const engineerBonus = state.progression.awakenedExperts.includes('chief-engineer') ? 1.25 : 1;
   const { miningMult } = getBridgeMultipliers(state);
-  return (0.75 + drones * 0.22) * (1 + miningLevels * 0.2) * engineerBonus * miningMult;
+  return (0.75 + drones * 0.22) * (1 + miningLevels * 0.2) * miningMult;
 };
 
 export const getDistanceToNode = (state: GameState, node: RadarNode): number =>
@@ -411,5 +423,3 @@ export const tickRadar = (state: GameState, elapsedSeconds: number): void => {
     }
   }
 };
-
-

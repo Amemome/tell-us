@@ -71,7 +71,6 @@ export const mountRadarPanel = (
   let sweepAngle = -Math.PI / 2;
   let lastListSignature = '';
 
-  /** 함선 진행 방향이 레이더 위쪽(12시)을 향하도록 상대 좌표 변환 (3D 뷰포트 시야와 1:1 일치) */
   const nodeToCanvas = (node: RadarNode): [number, number] => {
     const cx = canvas.width / 2;
     const cy = canvas.height / 2;
@@ -92,30 +91,70 @@ export const mountRadarPanel = (
     ];
   };
 
+  const drawPolygonRing = (
+    cx: number,
+    cy: number,
+    r: number,
+    sides: number,
+    rotationRad = -Math.PI / 2,
+  ): void => {
+    ctx.beginPath();
+    for (let i = 0; i < sides; i += 1) {
+      const a = rotationRad + (i / sides) * Math.PI * 2;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  };
+
+  const drawTargetBrackets = (x: number, y: number, half: number, arm: number): void => {
+    ctx.beginPath();
+    ctx.moveTo(x - half, y - half + arm);
+    ctx.lineTo(x - half, y - half);
+    ctx.lineTo(x - half + arm, y - half);
+
+    ctx.moveTo(x + half - arm, y - half);
+    ctx.lineTo(x + half, y - half);
+    ctx.lineTo(x + half, y - half + arm);
+
+    ctx.moveTo(x + half, y + half - arm);
+    ctx.lineTo(x + half, y + half);
+    ctx.lineTo(x + half - arm, y + half);
+
+    ctx.moveTo(x - half + arm, y + half);
+    ctx.lineTo(x - half, y + half);
+    ctx.lineTo(x - half, y + half - arm);
+    ctx.stroke();
+  };
+
   const drawScope = (): void => {
     const w = canvas.width;
     const h = canvas.height;
     const cx = w / 2;
     const cy = h / 2;
-    const maxR = cx - 12;
+    const maxR = cx - 14;
 
-    ctx.fillStyle = '#060c0a';
+    ctx.fillStyle = '#05080b';
     ctx.fillRect(0, 0, w, h);
 
-    // 전방 시야 콘(부채꼴) 표시 — 3D 뷰포트 정면 방향과 일치
-    ctx.fillStyle = 'rgba(130, 215, 165, 0.06)';
+    // 전방 시야 다각형 섹터
+    ctx.fillStyle = 'rgba(109, 197, 216, 0.08)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, maxR, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55);
+    for (let i = 0; i <= 4; i += 1) {
+      const a = -Math.PI / 2 - 0.55 + (i / 4) * 1.1;
+      ctx.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+    }
     ctx.closePath();
     ctx.fill();
 
-    // 동심원 그리드 & 십자선
-    ctx.strokeStyle = 'rgba(110, 180, 140, 0.22)';
+    // 12각형 거리 격자 & 십자선
+    ctx.strokeStyle = 'rgba(109, 197, 216, 0.2)';
     ctx.lineWidth = 1;
     for (const frac of [0.33, 0.66, 1.0]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, maxR * frac, 0, Math.PI * 2);
+      drawPolygonRing(cx, cy, maxR * frac, 12);
       ctx.stroke();
     }
     ctx.beginPath();
@@ -125,9 +164,28 @@ export const mountRadarPanel = (
     ctx.lineTo(cx, cy + maxR);
     ctx.stroke();
 
-    // 회전 스캔 스위프 라인
-    sweepAngle = (sweepAngle + 0.09) % (Math.PI * 2);
-    ctx.strokeStyle = 'rgba(130, 235, 175, 0.42)';
+    // 외곽 12방위 눈금 틱
+    ctx.strokeStyle = 'rgba(109, 197, 216, 0.36)';
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      const tickIn = i % 3 === 0 ? maxR - 7 : maxR - 4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * tickIn, cy + Math.sin(a) * tickIn);
+      ctx.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+      ctx.stroke();
+    }
+
+    // 회전 스캔 스위프 + 잔상 섹터
+    sweepAngle = (sweepAngle + 0.085) % (Math.PI * 2);
+    ctx.fillStyle = 'rgba(109, 197, 216, 0.09)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(sweepAngle - 0.22) * maxR, cy + Math.sin(sweepAngle - 0.22) * maxR);
+    ctx.lineTo(cx + Math.cos(sweepAngle) * maxR, cy + Math.sin(sweepAngle) * maxR);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(109, 197, 216, 0.65)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(sweepAngle) * maxR, cy + Math.sin(sweepAngle) * maxR);
@@ -138,9 +196,9 @@ export const mountRadarPanel = (
     if (target) {
       const [tx, ty] = nodeToCanvas(target);
       ctx.save();
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = state.radar.navStatus === 'docked' ? '#5eead4' : '#a7cf74';
-      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = state.radar.navStatus === 'docked' ? '#6dc5d8' : '#e6a23c';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.lineTo(tx, ty);
@@ -148,7 +206,7 @@ export const mountRadarPanel = (
       ctx.restore();
     }
 
-    // 레이더 반경 내 모든 천체 점
+    // 천체 다각형 블립 (소행성·잔해: 마름모 / 거대 천체: 육각형)
     for (const node of state.radar.nodes) {
       const [nx, ny] = nodeToCanvas(node);
       if (Math.hypot(nx - cx, ny - cy) > maxR + 4) continue;
@@ -157,26 +215,25 @@ export const mountRadarPanel = (
         node.id === state.radar.targetNodeId || node.id === state.radar.dockedNodeId;
 
       ctx.fillStyle = meta.color;
-      ctx.beginPath();
-      const dotR = node.maxYield === 0 ? 5.2 : 4.0;
-      ctx.arc(nx, ny, dotR, 0, Math.PI * 2);
+      const sides = node.maxYield === 0 ? 6 : 4;
+      const radius = node.maxYield === 0 ? 5.6 : 4.6;
+      drawPolygonRing(nx, ny, radius, sides, -Math.PI / 2);
       ctx.fill();
 
       if (isSelected) {
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = state.radar.navStatus === 'docked' ? '#6dc5d8' : '#e6a23c';
         ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(nx, ny, dotR + 4, 0, Math.PI * 2);
-        ctx.stroke();
+        drawTargetBrackets(nx, ny, radius + 4.5, 4);
       }
     }
 
-    // 중앙 지구2호 삼각형 (항상 12시 전방 고정)
-    ctx.fillStyle = '#a7cf74';
+    // 중앙 지구2호 델타 셰브론 (12시 전방 고정)
+    ctx.fillStyle = '#e6a23c';
     ctx.beginPath();
-    ctx.moveTo(cx, cy - 6);
-    ctx.lineTo(cx - 4.5, cy + 5);
-    ctx.lineTo(cx + 4.5, cy + 5);
+    ctx.moveTo(cx, cy - 7);
+    ctx.lineTo(cx - 5, cy + 5);
+    ctx.lineTo(cx, cy + 2.2);
+    ctx.lineTo(cx + 5, cy + 5);
     ctx.closePath();
     ctx.fill();
   };

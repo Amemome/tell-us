@@ -1,6 +1,10 @@
 import { getBridgeMultipliers } from './bridge';
 import type { GameState } from './state';
-import { getStructureCount } from './structures';
+import {
+  getCustomHullModuleCount,
+  getHullStageMultiplier,
+  getStructureCount,
+} from './structures';
 import { getTechLevel } from './techTree';
 
 export type ArchiveSource = 'probe' | 'farewell-beacon';
@@ -66,6 +70,8 @@ export const ARCHIVE_RECORDS: readonly ArchiveRecord[] = [
 export const computeDecodingRatePerSecond = (state: GameState): number => {
   if (!state.progression.hasLaunched) return 0;
   const dataCenterCount = getStructureCount(state, 'data-center');
+  const customCompute = getCustomHullModuleCount(state, 'compute');
+  const hullMult = Math.sqrt(getHullStageMultiplier(state));
   const compLevel =
     getTechLevel(state, 'computing-archive', 1) * 0.5 +
     getTechLevel(state, 'computing-archive', 2) * 1.5 +
@@ -75,7 +81,7 @@ export const computeDecodingRatePerSecond = (state: GameState): number => {
   const { computeMult } = getBridgeMultipliers(state);
 
   const base = dataCenterCount > 0 ? 0.35 + dataCenterCount * 0.45 : 0.12;
-  return (base + compLevel * 0.25) * timeTuning * computeMult;
+  return (base + compLevel * 0.25) * (1 + customCompute * 0.25) * timeTuning * computeMult * hullMult;
 };
 
 export const advanceArchiveDecoding = (state: GameState, elapsedSeconds: number): void => {
@@ -112,5 +118,3 @@ export const decodeArchiveRecord = (state: GameState, recordId: string): boolean
   }
   return true;
 };
-
-
