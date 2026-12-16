@@ -154,11 +154,12 @@ export class GasGiantObject extends Group {
           float nightSide = 0.045; // 우주 배경광에 의한 최소 어둠 깊이
 
           float ndotv = max(dot(normalize(vViewNormal), normalize(vViewDir)), 0.0);
-          float fresnel = pow(1.0 - ndotv, 3.2);
-          vec3 atmosRim = vec3(0.88, 0.74, 0.54) * fresnel * smoothstep(-0.15, 0.35, ndotl) * 0.65;
+          float fresnel = pow(1.0 - ndotv, 2.75);
+          vec3 atmosRim = mix(vec3(0.42, 0.72, 1.0), vec3(0.96, 0.80, 0.56), smoothstep(-0.1, 0.5, ndotl))
+            * fresnel * smoothstep(-0.22, 0.35, ndotl) * 0.92;
 
-          vec3 litColor = cloud * (nightSide + dayLight * 1.05);
-          litColor += vec3(0.45, 0.22, 0.08) * twilight * 0.28;
+          vec3 litColor = cloud * (nightSide + dayLight * 1.12);
+          litColor += vec3(0.55, 0.25, 0.10) * twilight * 0.36;
           litColor += atmosRim;
 
           gl_FragColor = vec4(litColor, 1.0);
@@ -283,19 +284,18 @@ export class GasGiantObject extends Group {
           float shimmer = 0.94 + 0.06 * sin(angle * 16.0 + r * 40.0 - uTime * 0.8);
           color *= shimmer;
 
-          // 행성 본체가 고리 위에 드리우는 원통형 그림자 계산
+          // 행성 본체가 고리 위에 드리우는 원통형 본그림자(umbra) + 반그림자(penumbra) 대비 강화
           vec3 relPos = vWorldPos - vCenterWorld;
           vec3 light = normalize(uLightDir);
           float proj = dot(relPos, light);
           float perpDist = length(relPos - light * proj);
           float planetShadow = proj < 0.0
-            ? smoothstep(uPlanetRadius * 0.95, uPlanetRadius * 1.03, perpDist)
+            ? smoothstep(uPlanetRadius * 0.92, uPlanetRadius * 1.05, perpDist)
             : 1.0;
 
-          // 그림자 속에서도 반사광으로 아주 희미하게 윤곽 유지
-          color *= mix(0.08, 1.05, planetShadow);
+          color *= mix(0.03, 1.12, planetShadow);
 
-          gl_FragColor = vec4(color, density * 0.82);
+          gl_FragColor = vec4(color, density * mix(0.92, 0.84, planetShadow));
         }
       `,
       transparent: true,

@@ -1,9 +1,11 @@
 import {
   AdditiveBlending,
+  CylinderGeometry,
   DoubleSide,
   Group,
   Mesh,
   MeshBasicMaterial,
+  Quaternion,
   RingGeometry,
   ShaderMaterial,
   SphereGeometry,
@@ -11,19 +13,27 @@ import {
 import type { Camera } from 'three';
 import { disposeGroupResources } from './shared';
 
+/**
+ * 강착 블랙홀 (black-hole):
+ * 사건의 지평선 + 도플러 수평 강착원반 + 인터스텔라식 상·하부 3D 중력렌즈 굴절 돔 아치 + 양극 상대론적 제트.
+ */
 export class BlackHoleObject extends Group {
   private readonly diskMaterial: ShaderMaterial;
   private readonly lensMaterial: ShaderMaterial;
-  private readonly lensHalo: Mesh<RingGeometry, ShaderMaterial>;
+  private readonly archMaterial: ShaderMaterial;
+  private readonly jetMaterial: ShaderMaterial;
+  private readonly lensRig = new Group();
+  private readonly parentWorldQuat = new Quaternion();
+  private readonly invParentQuat = new Quaternion();
 
   constructor() {
     super();
 
     const horizonRadius = 0.76;
-    const diskInner = 0.82;
-    const diskOuter = 2.45;
+    const diskInner = 0.84;
+    const diskOuter = 2.55;
 
-    // 1. 사건의 지평선 (빛을 완전히 삼키는 순수 검정 구체)
+    // 1. 사건의 지평선 (순수 흑체 구체)
     this.add(
       new Mesh(
         new SphereGeometry(horizonRadius, 40, 32),
@@ -31,7 +41,11 @@ export class BlackHoleObject extends Group {
       ),
     );
 
-    // 2. 수평 강착원반 (로컬 좌표 기반 동심원 난류 + 도플러 열색상)
+    // 2. 수평 강착원반 (케플러 난류 + 도플러 열색상)
+    const diskGroup = new Group();
+    diskGroup.rotation.set(1.34, 0, -0.18);
+    this.add(diskGroup);
+
     this.diskMaterial = new ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -44,7 +58,6 @@ export class BlackHoleObject extends Group {
         varying vec3 vTangentView;
         void main() {
           vLocalPos = position;
-          // 반시계 회전 접선 벡터
           vec3 tangent = normalize(vec3(-position.y, position.x, 0.0));
           vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
           vViewPosition = viewPosition.xyz;
@@ -65,19 +78,15 @@ export class BlackHoleObject extends Group {
           float t = clamp((r - uInner) / (uOuter - uInner), 0.0, 1.0);
           float angle = atan(vLocalPos.y, vLocalPos.x);
 
-          // 케플러 차등 회전(안쪽이 더 빠르게 도는 동심원 가스 결)
           float speed = mix(3.2, 0.9, t);
           float spiral = angle + r * 3.5 - uTime * speed;
-
           float ring1 = sin(r * 34.0 + sin(spiral * 2.0) * 1.4);
           float ring2 = sin(r * 72.0 - spiral * 3.0 + uTime * 1.5);
           float streak = 0.62 + 0.24 * ring1 + 0.14 * ring2;
 
-          // 도플러 비밍: 카메라로 다가오는 왼쪽/앞쪽 가스가 훨씬 뜨겁고 밝음
           float doppler = dot(normalize(vTangentView), normalize(-vViewPosition));
           float heat = clamp((1.0 - t) * 0.72 + doppler * 0.38, 0.0, 1.0);
 
-          // 흑체 복사 팔레트: 암적색 -> 호박색 오렌지 -> 백금색 크림 화이트
           vec3 coolEdge = vec3(0.42, 0.06, 0.01);
           vec3 midAmber = vec3(1.0, 0.44, 0.08);
           vec3 hotCore  = vec3(1.0, 0.94, 0.82);
@@ -85,12 +94,10 @@ export class BlackHoleObject extends Group {
           vec3 color = mix(coolEdge, midAmber, smoothstep(0.05, 0.55, heat));
           color = mix(color, hotCore, smoothstep(0.55, 0.98, heat));
 
-          // 안쪽 경계와 바깥쪽 꼬리가 부드럽게 사라지도록 감쇠
           float innerFade = smoothstep(0.0, 0.08, t);
           float outerFade = pow(1.0 - t, 1.65);
           float alpha = innerFade * outerFade * streak * (0.65 + max(doppler, -0.3) * 0.45);
-
-          gl_FragColor = vec4(color * (0.85 + heat * 0.85), clamp(alpha, 0.0, 0.95));
+          gl_FragColor = vec4(color * (0.88 + heat * 0.88), clamp(alpha, 0.0, 0.95));
         }
       `,
       transparent: true,
@@ -99,21 +106,65 @@ export class BlackHoleObject extends Group {
       side: DoubleSide,
     });
 
-    const disk = new Mesh(
-      new RingGeometry(diskInner, diskOuter, 128, 16),
-      this.diskMaterial,
-    );
-    // 원반을 수평에 가깝게 눕힘 (약 77도)
-    disk.rotation.x = 1.34;
-    disk.rotation.z = -0.18;
-    this.add(disk);
+    diskGroup.add(new Mesh(new RingGeometry(diskInner, diskOuter, 128, 16), this.diskMaterial));
 
-    // 3. 중력 렌즈 링 (사건의 지평선 테두리에 밀착되어 위아래로 휘어 감기는 빛)
+    // 3. 양극 상대론적 제트 (강착원반 축 수직 방향)
+    this.jetMaterial = new ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 vp = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-vp.xyz);
+          gl_Position = projectionMatrix * vp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          float spine = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.7 + vUv.y * 1.2);
+          float helix = 0.72 + 0.28 * sin(vUv.y * 28.0 + vUv.x * 12.566 - uTime * 14.0);
+          float fade = smoothstep(0.0, 0.08, vUv.y) * pow(1.0 - vUv.y, 1.65);
+          vec3 outerViolet = vec3(0.55, 0.26, 1.0);
+          vec3 coreWhite = vec3(0.92, 0.95, 1.0);
+          vec3 col = mix(outerViolet, coreWhite, spine);
+          float alpha = spine * helix * fade * 0.78;
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(col * 1.5, clamp(alpha, 0.0, 0.92));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+
+    const jetLength = 2.8;
+    const jetGeo = new CylinderGeometry(0.28, 0.055, jetLength, 24, 1, true);
+    // diskGroup의 Z축이 원반 수직 축이므로 X축 90도 회전해 +Z/-Z로 배치
+    const northJet = new Mesh(jetGeo, this.jetMaterial);
+    northJet.rotation.x = Math.PI / 2;
+    northJet.position.z = horizonRadius * 0.85 + jetLength * 0.5;
+    const southJet = new Mesh(jetGeo, this.jetMaterial);
+    southJet.rotation.x = -Math.PI / 2;
+    southJet.position.z = -(horizonRadius * 0.85 + jetLength * 0.5);
+    diskGroup.add(northJet, southJet);
+
+    // 4. 카메라 정면 추종 중력렌즈 리그 (광자구 링 + 인터스텔라식 상·하부 3D 굴절 돔 아치)
+    this.add(this.lensRig);
+
     this.lensMaterial = new ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
-        uInner: { value: horizonRadius * 0.99 },
-        uOuter: { value: horizonRadius * 1.38 },
+        uInner: { value: horizonRadius * 0.98 },
+        uOuter: { value: horizonRadius * 1.42 },
       },
       vertexShader: `
         varying vec3 vLocalPos;
@@ -132,17 +183,45 @@ export class BlackHoleObject extends Group {
           float r = length(vLocalPos.xy);
           float t = clamp((r - uInner) / (uOuter - uInner), 0.0, 1.0);
           float angle = atan(vLocalPos.y, vLocalPos.x);
+          float rimGlow = exp(-t * 7.8);
+          float archBoost = 0.52 + 0.48 * abs(sin(angle));
+          float shimmer = 0.92 + 0.08 * sin(angle * 4.0 - uTime * 2.2);
+          vec3 color = mix(vec3(0.96, 0.42, 0.08), vec3(1.0, 0.95, 0.82), rimGlow);
+          float alpha = rimGlow * archBoost * shimmer * 0.92;
+          gl_FragColor = vec4(color * 1.32, clamp(alpha, 0.0, 0.95));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+    this.lensRig.add(
+      new Mesh(new RingGeometry(horizonRadius * 0.98, horizonRadius * 1.42, 128, 1), this.lensMaterial),
+    );
 
-          // 사건의 지평선 경계(t=0)에 강하게 밀착되고 바깥으로 지수 감쇠
-          float rimGlow = exp(-t * 7.5);
-          // 위·아래 아치(sin(angle)이 큰 쪽)가 더 두껍게 휘어 보이도록 보정
-          float archBoost = 0.55 + 0.45 * abs(sin(angle));
-          float shimmer = 0.92 + 0.08 * sin(angle * 4.0 - uTime * 2.0);
-
-          vec3 color = mix(vec3(0.95, 0.38, 0.07), vec3(1.0, 0.92, 0.78), rimGlow);
-          float alpha = rimGlow * archBoost * shimmer * 0.9;
-
-          gl_FragColor = vec4(color * 1.25, clamp(alpha, 0.0, 0.95));
+    // 상·하부 3D 중력렌즈 빛 아치 (뒤쪽 강착원반의 빛이 사건의 지평선 위아래로 둥글게 휘어 감기는 돔 링)
+    this.archMaterial = new ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          // vUv.y: 0..1 across band width, vUv.x: 0..1 along half-arch
+          float archPeak = sin(vUv.x * 3.14159265);
+          float radial = sin(vUv.y * 3.14159265);
+          float streak = 0.65 + 0.35 * sin(vUv.y * 24.0 + vUv.x * 8.0 - uTime * 2.8);
+          vec3 col = mix(vec3(0.95, 0.38, 0.06), vec3(1.0, 0.93, 0.78), pow(radial, 1.6));
+          float alpha = pow(archPeak, 1.15) * pow(radial, 1.4) * streak * 0.88;
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(col * 1.38, clamp(alpha, 0.0, 0.92));
         }
       `,
       transparent: true,
@@ -151,18 +230,36 @@ export class BlackHoleObject extends Group {
       side: DoubleSide,
     });
 
-    this.lensHalo = new Mesh(
-      new RingGeometry(horizonRadius * 0.99, horizonRadius * 1.38, 128, 1),
-      this.lensMaterial,
+    const upperArch = new Mesh(
+      new RingGeometry(horizonRadius * 1.01, horizonRadius * 1.78, 64, 6, 0, Math.PI),
+      this.archMaterial,
     );
-    this.add(this.lensHalo);
+    upperArch.rotation.x = -0.34;
+    upperArch.position.set(0, 0.02, -0.06);
+
+    const lowerArch = new Mesh(
+      new RingGeometry(horizonRadius * 1.01, horizonRadius * 1.62, 64, 6, Math.PI, Math.PI),
+      this.archMaterial,
+    );
+    lowerArch.rotation.x = 0.34;
+    lowerArch.position.set(0, -0.02, -0.06);
+
+    this.lensRig.add(upperArch, lowerArch);
   }
 
   update(_dt: number, elapsedTime: number, camera: Camera): void {
     this.diskMaterial.uniforms.uTime.value = elapsedTime;
     this.lensMaterial.uniforms.uTime.value = elapsedTime;
-    // 중력 렌즈 링은 항상 카메라 정면을 향함
-    this.lensHalo.quaternion.copy(camera.quaternion);
+    this.archMaterial.uniforms.uTime.value = elapsedTime;
+    this.jetMaterial.uniforms.uTime.value = elapsedTime;
+
+    if (this.parent) {
+      this.parent.getWorldQuaternion(this.parentWorldQuat);
+      this.invParentQuat.copy(this.parentWorldQuat).invert();
+      this.lensRig.quaternion.copy(this.invParentQuat).multiply(camera.quaternion);
+    } else {
+      this.lensRig.quaternion.copy(camera.quaternion);
+    }
   }
 
   dispose(): void {

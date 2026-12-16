@@ -1,0 +1,713 @@
+/* Unified Single-Center 360° Concentric Astrolabe Observatory Deck (100dvh Zero-Scroll)
+   Enlarged Giant Main Ocular (O) tucking ~6.5% beneath Topbar (z-index: 32):
+     D_core  = min(92cqh, 840px, 56cqw)        -> Enlarged 3D Ocular O
+     R_core  = D_core / 2
+     cy      = 0.87 * R_core                   -> Top ~6.5% tucks under Topbar, Bottom 6h rim safely inside deck
+     D_outer = D_core / 0.56                   -> Exact concentric Master Astrolabe Chassis lock
+     D_radar = min(36cqh, 310px)               -> Enlarged 4:30 Meshed Finder Scope (zero bottom clipping) */
+
+.cockpit-main {
+  container-type: size;
+  position: relative;
+  flex: 1 1 0;
+  width: min(1900px, calc(100% - 12px));
+  min-height: 0;
+  overflow: hidden;
+  margin: 0 auto;
+  padding: 0 0 6px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Subtle Vernier Horizon Ticks framing bottom edge of observatory deck (top flush beneath topbar) */
+.cockpit-main::after {
+  content: "";
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 4px;
+  margin-top: 3px;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, rgba(224, 190, 114, 0.44) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(90deg, rgba(184, 147, 74, 0.2) 0 1px, transparent 1px 11px);
+  background-size: 100% 4px, 100% 2px;
+  background-position: top left, top left;
+  background-repeat: no-repeat;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+
+/* Unified Single-Center Observatory Stage (Shared Upward-Shifted Center cx=50%, cy=0.87*R_core) */
+.cockpit-deck {
+  --d-core: min(90cqh, 820px, 48cqw);
+  --r-core: calc(var(--d-core) / 2);
+  --cy: calc(var(--r-core) * 0.87);
+  --d-outer: calc(var(--d-core) / 0.56);
+  --r-outer: calc(var(--d-outer) / 2);
+  --r-mid: calc(var(--r-outer) * 0.78);
+  --d-radar: min(36cqh, 310px);
+
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  --master-outer-rot: -28deg;
+  --master-mid-rot: 0deg;
+}
+
+/* =========================================================================
+   1. Unified 360° Master Astrolabe Chassis SVG (Shared Center cx=50%, cy=var(--cy))
+   ========================================================================= */
+.astrolabe-master-chassis {
+  position: absolute;
+  left: 50%;
+  top: var(--cy);
+  width: var(--d-outer);
+  height: var(--d-outer);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 1;
+  overflow: visible;
+  transition: opacity 260ms ease;
+}
+
+.cockpit-deck.is-refining-mode .astrolabe-master-chassis {
+  opacity: 0.14;
+}
+
+.chassis-track-fill {
+  fill: rgba(7, 17, 20, 0.34);
+  stroke: none;
+}
+
+.chassis-ring-outer {
+  fill: none;
+  stroke: var(--brass-bright);
+  stroke-width: 1.75;
+}
+
+.chassis-ring-outer-sub {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.5);
+  stroke-width: 1;
+}
+
+.chassis-ring-track-guide {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.18);
+  stroke-width: 0.85;
+  stroke-dasharray: 4 10;
+}
+
+.chassis-ring-core {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1.4;
+}
+
+.chassis-ring-mid {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.42);
+  stroke-width: 1.1;
+}
+
+.chassis-ring-mid-dash {
+  fill: none;
+  stroke: rgba(78, 168, 133, 0.32);
+  stroke-width: 1;
+  stroke-dasharray: 6 11;
+}
+
+.chassis-outer-rotor {
+  transform-origin: 500px 500px;
+  transform: rotate(var(--master-outer-rot, 0deg));
+  transition: transform 460ms cubic-bezier(0.22, 1.08, 0.36, 1);
+}
+
+.chassis-mid-rotor {
+  transform-origin: 500px 500px;
+  transform: rotate(var(--master-mid-rot, 0deg));
+  transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chassis-tick-major {
+  stroke: rgba(224, 190, 114, 0.78);
+  stroke-width: 1.25;
+}
+
+.chassis-tick-minor {
+  stroke: rgba(184, 147, 74, 0.36);
+  stroke-width: 0.8;
+}
+
+.chassis-cardinal-rivet {
+  fill: var(--brass-bright);
+  stroke: #050c0e;
+  stroke-width: 1.1;
+}
+
+.chassis-index-gem {
+  fill: var(--brass-bright);
+  stroke: #3f3118;
+  stroke-width: 0.7;
+}
+
+.chassis-bridge-spoke {
+  stroke: rgba(224, 190, 114, 0.42);
+  stroke-width: 1.15;
+}
+
+.chassis-minor-spoke {
+  stroke: rgba(184, 147, 74, 0.16);
+  stroke-width: 0.8;
+  stroke-dasharray: 3 7;
+}
+
+.chassis-bridge-arc {
+  fill: none;
+  stroke: var(--brass-bright);
+  stroke-width: 2.2;
+}
+
+.chassis-bridge-arc.is-inner {
+  stroke: rgba(184, 147, 74, 0.65);
+  stroke-width: 1.2;
+}
+
+.chassis-equator-spear {
+  fill: var(--brass-bright);
+  stroke: #3f3118;
+  stroke-width: 0.7;
+}
+
+/* =========================================================================
+   2. Upper Visible POS / HDG Plaque (Clear of Topbar) & Lower 6h Meridian Plaque
+   ========================================================================= */
+.chassis-zenith-bridge {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.chassis-nadir-bridge {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px;
+  border-radius: 0;
+  border-top: 1px solid rgba(184, 147, 74, 0.72);
+  border-bottom: 1px solid rgba(184, 147, 74, 0.52);
+  background: linear-gradient(90deg, transparent 0%, rgba(6, 15, 18, 0.88) 18%, rgba(6, 15, 18, 0.88) 82%, transparent 100%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.nadir-gem {
+  font-size: 0.6rem;
+  color: var(--brass-bright);
+  line-height: 1;
+}
+
+.nadir-readout {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--text-sub);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cockpit-deck.is-refining-mode .chassis-zenith-bridge,
+.cockpit-deck.is-refining-mode .chassis-nadir-bridge {
+  display: none;
+}
+
+/* =========================================================================
+   3. Left & Right Concentric Arc Wings (Clamped safely inside top: 12px ~ bottom: 12px)
+   ========================================================================= */
+.astrolabe-left-wing,
+.astrolabe-right-wing {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  height: auto;
+  z-index: 8;
+  display: flex;
+  align-items: stretch;
+  transition: left 260ms ease, right 260ms ease, width 260ms ease;
+}
+
+.astrolabe-left-wing {
+  left: max(8px, calc(50% - var(--r-core) - 376px));
+  width: clamp(290px, 24vw, 360px);
+}
+
+.astrolabe-right-wing {
+  right: max(8px, calc(50% - var(--r-core) - 384px));
+  width: clamp(296px, 24.5vw, 368px);
+}
+
+/* In Refining Mode: Wings frame the left/right edges while staying ABOVE the center chamber (z-index 8 > 6) */
+.cockpit-deck.is-refining-mode .astrolabe-left-wing {
+  left: 6px;
+  right: auto;
+  top: 8px;
+  bottom: 8px;
+  width: clamp(264px, 21vw, 336px);
+}
+
+.cockpit-deck.is-refining-mode .astrolabe-right-wing {
+  right: 6px;
+  left: auto;
+  top: 8px;
+  bottom: 8px;
+  width: clamp(268px, 21vw, 340px);
+}
+
+h2 {
+  margin: 0;
+  font-size: var(--fs-control);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.subtle, .hint {
+  margin: 0;
+  color: var(--text-sub);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+}
+
+/* =========================================================================
+   4. LEFT ROTARY RESOURCE TRACK (7:30 ~ 10:30 Orbital Arc)
+   ========================================================================= */
+.left-rotary-disc {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 4px 2px;
+  --disc-rot: -22deg;
+}
+
+.rotary-disc-crown {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px 6px 10px;
+}
+
+.rotary-disc-crown h2 {
+  font-size: var(--fs-control);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.capacity-sight-glass {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1.4px solid var(--brass);
+  background: radial-gradient(ellipse at 35% 24%, #142a30 0%, #061215 62%, #03090b 100%);
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(237, 230, 214, 0.14);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+.capacity-sight-glass b {
+  color: var(--brass-bright);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rotary-disc-stage {
+  position: relative;
+  z-index: 4;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Curved 3-Sector Rotary Switch Arc (채취 원료 · 정제·가공 · 문명·특이) */
+.rotary-sector-switches {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 2px 4px 6px;
+}
+
+.rotary-sector-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 6px;
+  background: var(--brass-dim);
+  color: var(--text-sub);
+  clip-path: var(--oct-sm);
+  text-align: center;
+  transform: translateY(var(--sw-dy, 0px));
+  transition: background 180ms ease, color 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rotary-sector-btn::before {
+  inset: 1.5px;
+  clip-path: var(--oct-sm);
+  background: linear-gradient(180deg, #0d1d22 0%, #050d10 100%);
+}
+
+.rotary-sector-btn:hover {
+  background: var(--brass);
+  color: var(--text-main);
+}
+
+.rotary-sector-btn.active {
+  background: var(--brass-bright);
+  color: #fff6dc;
+  transform: translateY(calc(var(--sw-dy, 0px) - 2px));
+}
+
+.rotary-sector-btn.active::before {
+  background: linear-gradient(180deg, #2a2110 0%, #0d1b1e 100%);
+}
+
+.sector-pilot-gem {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  transform: rotate(45deg);
+  border: 1px solid var(--brass-dim);
+  background: #061013;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.rotary-sector-btn.active .sector-pilot-gem {
+  background: var(--jade);
+  border-color: #b7f1d7;
+}
+
+.sector-btn-lbl {
+  font-size: var(--fs-control);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Curved Resource Track Window (No Box Borders — 45° Brass Leader Lines + Concentric Δx) */
+.resource-sectors {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 6px 4px 2px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  scrollbar-width: none;
+}
+
+.resource-sectors::-webkit-scrollbar { display: none; }
+
+.resource-sector-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  transform-origin: 220% 50%;
+  animation: disc-track-sweep-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.resource-sector-group[hidden] { display: none; }
+
+@keyframes disc-track-sweep-in {
+  from {
+    opacity: 0.15;
+    transform: rotate(-7deg) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0deg) translateY(0);
+  }
+}
+
+.sector-arc-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 2px 14px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--brass-bright);
+}
+
+.sector-arc-banner::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(224, 190, 114, 0.55) 0%, transparent 100%);
+}
+
+/* Borderless Curved Resource Row with 45° Brass Leader Line */
+.resource-row.res-gauge-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px 30px minmax(0, 1fr) 7px;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 2px 5px 0;
+  margin-left: var(--arc-dx, 0px);
+  border: none;
+  background: transparent;
+  transition: transform 180ms ease, margin-left 260ms ease;
+}
+
+.resource-row.res-gauge-row[hidden] { display: none; }
+
+.resource-row.res-gauge-row:hover {
+  transform: translateX(3px);
+}
+
+.res-leader-svg {
+  width: 16px;
+  height: 20px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.res-leader-line {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.72);
+  stroke-width: 1.15;
+}
+
+.res-leader-pin {
+  fill: var(--brass-bright);
+  stroke: #050c0e;
+  stroke-width: 0.7;
+}
+
+.resource-row.res-gauge-row:hover .res-leader-line {
+  stroke: var(--brass-bright);
+}
+
+.res-icon-medallion {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brass);
+  clip-path: var(--oct-reg);
+  color: var(--brass-bright);
+  isolation: isolate;
+}
+
+.res-icon-medallion::before {
+  content: "";
+  position: absolute;
+  inset: 1.4px;
+  clip-path: var(--oct-reg);
+  background: radial-gradient(circle at 35% 30%, #152b30 0%, #050e10 100%);
+  z-index: -1;
+}
+
+.res-icon-svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.res-led {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  border: 1px solid #1a2c26;
+  background: #101e1a;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.res-led.is-lit {
+  background: var(--jade);
+  border-color: #b7f1d7;
+}
+
+.res-gauge-body {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.res-gauge-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.res-name {
+  color: var(--text-main);
+  font-weight: 600;
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+
+.res-amount,
+.resource-row b {
+  font-family: var(--font-mono);
+  font-size: var(--fs-readout);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #f6f0e2;
+  line-height: 1.05;
+  flex-shrink: 0;
+}
+
+.res-gauge-bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.res-seg-bar {
+  flex: 1 1 auto;
+  min-width: 60px;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 2px;
+  height: 5px;
+  background: transparent;
+}
+
+.rate-tag {
+  font-family: var(--font-mono);
+  color: var(--jade);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.rate-tag.is-negative {
+  color: var(--brass-bright);
+}
+
+.rate-tag.is-balanced {
+  color: var(--text-muted);
+}
+
+.res-seg {
+  display: block;
+  height: 100%;
+  background: rgba(92, 73, 40, 0.3);
+  transition: background-color 160ms ease;
+}
+
+.res-seg.is-lit { background: var(--brass); }
+.res-seg.is-lit:nth-child(n + 8) { background: var(--brass-bright); }
+.res-seg.is-full { background: var(--jade); }
+
+.res-terminal-pin {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border: 1px solid var(--brass);
+  background: #061013;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.rotary-disc-foot {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 2px 10px;
+}
+
+.rotary-wheel-hint {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-sub);
+  letter-spacing: 0.02em;
+}
+
+.rotary-all-stud {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--text-sub);
+  background: var(--brass-dim);
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%);
+}
+
+.rotary-all-stud::before {
+  inset: 1.2px;
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%);
+  background: #061114;
+}
+
+.rotary-all-stud.active {
+  background: var(--brass-bright);
+  color: var(--brass-bright);
+}
+
+.rotary-all-stud.active::before {
+  background: #1f190c;
+}

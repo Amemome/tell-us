@@ -1,0 +1,914 @@
+/* Directional Signpost Refining Chamber + Tiered Depth Layers + Zero-Overlap Circuit Overlay
+   Strictly confined inside Center Observatory Aperture (z-index: 6 < Left/Right Rotary Wings z-index: 8) */
+
+.viewport-panel.is-refining-mode > [data-viewport-stage],
+.viewport-panel.is-refining-mode > [data-viewport-heading],
+.viewport-panel.is-refining-mode > [data-viewport] {
+  display: none !important;
+}
+
+/* Center Panel Mode-Switch Mechanical Shutter Animations */
+.viewport-panel[data-mode-transition]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.viewport-panel[data-mode-transition="to-refining"]::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(184, 147, 74, 0.08) 38%,
+    rgba(224, 190, 114, 0.4) 50%,
+    rgba(78, 168, 133, 0.14) 62%,
+    transparent 100%
+  );
+  animation: center-scan-left-to-right 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.viewport-panel[data-mode-transition="to-viewport"]::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(184, 147, 74, 0.1) 38%,
+    rgba(224, 190, 114, 0.38) 50%,
+    rgba(184, 147, 74, 0.08) 62%,
+    transparent 100%
+  );
+  animation: center-scan-right-to-left 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.viewport-panel[data-mode-transition="to-refining"] .refining-flow-panel {
+  animation: center-enter-refining 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cockpit-deck.is-refining-mode .refining-circuit-svg {
+  animation: rf-circuit-fadein 340ms ease-out both;
+}
+
+@keyframes center-scan-left-to-right {
+  0% { transform: translateX(-100%); opacity: 0.9; }
+  65% { opacity: 0.75; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+
+@keyframes center-scan-right-to-left {
+  0% { transform: translateX(100%); opacity: 0.9; }
+  65% { opacity: 0.75; }
+  100% { transform: translateX(-100%); opacity: 0; }
+}
+
+@keyframes center-enter-refining {
+  0% { opacity: 0; transform: scale(0.985); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rf-circuit-fadein {
+  0% { opacity: 0; }
+  45% { opacity: 0.25; }
+  100% { opacity: 1; }
+}
+
+/* =========================================================================
+   1. Zero-Overlap Brass (#cfa95b Inlet) & Jade (#4ea885 Return) Circuit Overlay
+   ========================================================================= */
+.refining-circuit-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  overflow: visible;
+}
+
+.rf-trace {
+  fill: none;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.rf-trace-in.is-flowing { stroke: #cfa95b; stroke-width: 1.75; }
+.rf-trace-in.is-idle { stroke: rgba(184, 147, 74, 0.28); stroke-width: 1.1; }
+.rf-trace-out.is-flowing { stroke: #4ea885; stroke-width: 1.85; }
+.rf-trace-out.is-idle { stroke: rgba(78, 168, 133, 0.28); stroke-width: 1.1; }
+
+.rf-trace-pulse {
+  fill: none;
+  stroke-width: 2.1;
+  stroke-dasharray: 6 14;
+  animation: rf-pcb-flow 1.15s linear infinite;
+}
+
+.rf-trace-pulse.pulse-in { stroke: #f6e2b0; }
+.rf-trace-pulse.pulse-out { stroke: #a4ebd0; animation-duration: 1s; }
+
+@keyframes rf-pcb-flow {
+  from { stroke-dashoffset: 20; }
+  to { stroke-dashoffset: 0; }
+}
+
+.rf-pad.pad-in { fill: #cfa95b; }
+.rf-pad.pad-out { fill: #4ea885; }
+.rf-pad.pad-dim { fill: rgba(155, 148, 132, 0.45); }
+
+/* Left Rotary Resource Row Receiving Highlight (Borderless Jade Accent) */
+.resource-row[data-receiving="true"] .res-leader-line { stroke: var(--jade); }
+.resource-row[data-receiving="true"] .res-leader-pin,
+.resource-row[data-receiving="true"] .res-terminal-pin {
+  background: var(--jade);
+  fill: var(--jade);
+  border-color: #c2f5df;
+}
+
+/* =========================================================================
+   2. Outer Layout: RESOURCE BUS Rail + Dedicated Routing Corridor + Chamber Frame
+   ========================================================================= */
+.refining-flow-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 22px clamp(40px, 3.6vw, 60px) minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+}
+
+.refining-flow-panel[hidden] { display: none; }
+
+/* Vertical RESOURCE BUS Fallback Vernier Rail */
+.resource-bus-rail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    repeating-linear-gradient(180deg, rgba(224, 190, 114, 0.34) 0 1px, transparent 1px 18px),
+    linear-gradient(180deg, rgba(184, 147, 74, 0.08), rgba(78, 168, 133, 0.08));
+  background-size: 6px 100%, 100% 100%;
+  background-position: left top, center;
+  background-repeat: no-repeat;
+  border-left: 1.5px solid var(--brass);
+  border-right: 1px dashed rgba(184, 147, 74, 0.38);
+  overflow: hidden;
+}
+
+.bus-rail-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--brass-bright);
+  opacity: 0.82;
+  white-space: nowrap;
+}
+
+/* Dedicated Open Vertical Routing Corridor (1 Line = 1 Unique laneX) */
+.rf-routing-corridor {
+  position: relative;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(184, 147, 74, 0.06) 0 1px,
+      transparent 1px 6px
+    );
+}
+
+/* Chamber Outer Double-Hairline Brass Frame + 4 Corner Diamond Rivets */
+.rf-chamber-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 10px 12px 10px;
+  gap: 8px;
+  border: 1px solid var(--brass);
+  outline: 1px solid rgba(184, 147, 74, 0.34);
+  outline-offset: -4px;
+  background: rgba(6, 15, 18, 0.94);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.rf-rivet {
+  position: absolute;
+  font-size: 0.48rem;
+  line-height: 1;
+  color: var(--brass-bright);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.rf-rivet.is-tl { top: 2px; left: 3px; }
+.rf-rivet.is-tr { top: 2px; right: 3px; }
+.rf-rivet.is-bl { bottom: 2px; left: 3px; }
+.rf-rivet.is-br { bottom: 2px; right: 3px; }
+
+/* =========================================================================
+   3. Single-Row Top Control Header
+   ========================================================================= */
+.rf-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(184, 147, 74, 0.38);
+}
+
+.rf-facility-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.rf-fac-tab {
+  padding: 6px 12px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+.rf-fac-tab.is-active {
+  background: var(--brass-bright);
+  color: #fff6dc;
+}
+
+.rf-fac-tab.is-active::before {
+  background: linear-gradient(180deg, #2d2310 0%, #101d21 100%);
+}
+
+.rf-power-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.rf-power-meter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--brass-dim);
+  background: rgba(4, 10, 12, 0.9);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+.rf-power-meter b {
+  color: var(--brass-bright);
+  font-size: var(--fs-readout);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-tool-btn {
+  padding: 6px 12px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-control);
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.rf-tool-btn.is-fit {
+  background: var(--jade);
+  color: #cdeee0;
+}
+
+.rf-tool-btn.is-fit::before {
+  background: linear-gradient(180deg, #123328 0%, #071813 100%);
+}
+
+.rf-tool-btn.is-fit:hover::before {
+  background: linear-gradient(180deg, #184435 0%, #0b241c 100%);
+}
+
+/* Engraved Double-Hairline Return Safety Latch: [ ◈ 3D 관측 복귀 ] */
+.rf-return-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  background: var(--brass-bright);
+  color: #fff6dc;
+  font-family: var(--font-mono);
+  font-size: var(--fs-control);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  clip-path: var(--oct-md);
+}
+
+.rf-return-btn::before {
+  inset: 1.5px;
+  clip-path: var(--oct-md);
+  background: linear-gradient(180deg, #2b2110 0%, #0d1a1e 100%);
+}
+
+.rf-return-btn:hover::before {
+  background: linear-gradient(180deg, #3c2e16 0%, #14272c 100%);
+}
+
+.rf-return-glyph {
+  color: var(--brass-bright);
+  font-size: var(--fs-control);
+  line-height: 1;
+}
+
+/* =========================================================================
+   4. Staggered Tiered Directional Signpost Stack (Layers 1 ~ 3 + Under-Channel)
+   ========================================================================= */
+.rf-signpost-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 10px 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--brass-dim) transparent;
+}
+
+.signpost-stack {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 24px 4px 4px;
+}
+
+/* Directional Signpost Module (ZERO Rectangular Borders — SVG Arrowhead Frame) */
+.signpost-module {
+  position: relative;
+  min-height: 112px;
+  margin-bottom: 18px;
+  border: none;
+  outline: none;
+  background: transparent;
+  overflow: visible;
+  transition: margin-left 220ms ease, transform 180ms ease;
+}
+
+.signpost-module:last-child {
+  margin-bottom: 16px;
+}
+
+/* 3-Tier Horizontal Depth Stagger */
+.signpost-module.layer-1 {
+  margin-left: 0;
+}
+
+.signpost-module.layer-2 {
+  margin-left: clamp(28px, 3.2vw, 48px);
+}
+
+.signpost-module.layer-3 {
+  margin-left: clamp(56px, 5vw, 92px);
+}
+
+/* Subtle Depth Mounting Post Line for Staggered Layers */
+.signpost-module.layer-2::before,
+.signpost-module.layer-3::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 16px;
+  bottom: 16px;
+  width: 2px;
+  background: linear-gradient(180deg, transparent 0%, rgba(184, 147, 74, 0.42) 50%, transparent 100%);
+  pointer-events: none;
+}
+
+/* Inline Double-Hairline Brass Signpost Arrowhead SVG Frame */
+.signpost-frame-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  overflow: visible;
+}
+
+.sp-frame-bg {
+  fill: rgba(9, 21, 25, 0.94);
+  transition: fill 180ms ease;
+}
+
+.signpost-module.layer-2 .sp-frame-bg {
+  fill: rgba(7, 18, 22, 0.95);
+}
+
+.signpost-module.layer-3 .sp-frame-bg {
+  fill: rgba(6, 16, 20, 0.96);
+}
+
+.signpost-module[data-running="true"] .sp-frame-bg {
+  fill: rgba(15, 34, 39, 0.96);
+}
+
+.sp-frame-outer {
+  fill: none;
+  stroke: var(--brass-dim);
+  stroke-width: 1.5;
+  transition: stroke 180ms ease;
+}
+
+.signpost-module.layer-1 .sp-frame-outer {
+  stroke: var(--brass);
+}
+
+.signpost-module[data-running="true"] .sp-frame-outer {
+  stroke: var(--brass-bright);
+}
+
+.sp-frame-inner {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.28);
+  stroke-width: 0.9;
+  transition: stroke 180ms ease;
+}
+
+.signpost-module[data-running="true"] .sp-frame-inner {
+  stroke: rgba(224, 190, 114, 0.46);
+}
+
+.sp-frame-ticks {
+  stroke: rgba(224, 190, 114, 0.34);
+  stroke-width: 1;
+  stroke-dasharray: 2 14;
+}
+
+.sp-rivet-dot {
+  fill: var(--brass);
+}
+
+.signpost-module[data-running="true"] .sp-rivet-dot {
+  fill: var(--brass-bright);
+}
+
+/* Signpost 3-Zone Internal Body (Inlet Notch | Center Core & Throttle | Arrowhead Outlet) */
+.signpost-body {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(122px, 0.85fr) minmax(210px, 1.45fr) minmax(114px, 0.78fr);
+  align-items: center;
+  gap: 8px;
+  padding: 10px 28px 10px 14px;
+}
+
+/* Zone 1: Left Upper Inlet Notch (data-port="inlet") */
+.sp-inlet-zone {
+  align-self: start;
+  display: grid;
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.sp-inlet-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px dashed rgba(184, 147, 74, 0.38);
+  background: rgba(4, 10, 12, 0.72);
+  font-size: var(--fs-body);
+}
+
+.sp-inlet-pin {
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translateY(-50%) rotate(45deg);
+  background: #cfa95b;
+  border: 1px solid #050c0e;
+}
+
+.sp-res-svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--brass-bright);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.sp-res-svg.is-out {
+  color: var(--jade);
+}
+
+.sp-res-label {
+  color: var(--text-main);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-res-amt {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--brass-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Zone 2: Center Signpost Body (Header + Core + 10-Segment Brass Vernier Throttle) */
+.sp-center-zone {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 0 8px;
+  border-left: 1px dashed rgba(184, 147, 74, 0.24);
+  border-right: 1px dashed rgba(184, 147, 74, 0.24);
+}
+
+.sp-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sp-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sp-tier-medallion {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 800;
+  background: var(--surface-inset);
+  color: var(--brass-bright);
+  border: 1px solid var(--brass);
+  border-radius: 50%;
+}
+
+.sp-tier-medallion.tier-2 { border-color: var(--brass-bright); color: #f6ead0; }
+.sp-tier-medallion.tier-3 { border-color: var(--jade); color: #a6e3c8; }
+.sp-tier-medallion.tier-4 { border-color: #ede6d6; color: #f5efe0; }
+
+.sp-recipe-name {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-status-pill {
+  flex: 0 0 auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--brass-dim);
+  background: var(--surface-inset);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+.signpost-module[data-status="running"] .sp-status-pill {
+  border-color: var(--jade);
+  color: #a6e3c8;
+  background: var(--jade-dim);
+}
+
+.signpost-module[data-status="no-input"] .sp-status-pill {
+  border-color: var(--crimson);
+  color: #f3c4c0;
+  background: var(--crimson-dim);
+}
+
+.sp-throttle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sp-core-wrap {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.sp-core-svg {
+  width: 40px;
+  height: 40px;
+  display: block;
+}
+
+.core-ring-outer {
+  fill: rgba(4, 10, 12, 0.9);
+  stroke: var(--brass-dim);
+  stroke-width: 1.3;
+}
+
+.core-ring-dash {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.38);
+  stroke-width: 0.95;
+}
+
+.core-rotor {
+  transform-origin: 24px 24px;
+}
+
+.signpost-module[data-running="true"] .core-ring-outer {
+  stroke: var(--brass-bright);
+}
+
+.signpost-module[data-running="true"] .core-rotor {
+  animation: sp-core-spin var(--core-spin, 6s) linear infinite;
+}
+
+.core-octagram {
+  fill: rgba(184, 147, 74, 0.14);
+  stroke: var(--brass);
+  stroke-width: 1;
+}
+
+.core-diamond {
+  fill: none;
+  stroke: rgba(224, 190, 114, 0.45);
+  stroke-width: 0.9;
+}
+
+.core-center-gem {
+  fill: var(--brass-dim);
+  stroke: var(--brass);
+  stroke-width: 0.9;
+  transition: fill 200ms ease, stroke 200ms ease;
+}
+
+.signpost-module[data-running="true"] .core-center-gem {
+  fill: var(--jade);
+  stroke: #b7f1d7;
+  animation: sp-core-gem-pulse 1.3s ease-in-out infinite alternate;
+}
+
+@keyframes sp-core-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes sp-core-gem-pulse {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+.sp-core-pct {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--brass-bright);
+  line-height: 1;
+}
+
+.sp-vernier-cluster {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+/* Divided Brass Vernier Throttle Bar (10칸 = 100%, 열역학 연구 시 최대 15칸 = 150% 오버클럭 구간 확장) */
+.sp-vernier-bar {
+  width: 100%;
+  min-width: 110px;
+  display: grid;
+  grid-template-columns: repeat(var(--seg-count, 10), 1fr);
+  gap: 2px;
+  height: 15px;
+  padding: 2px;
+  border: 1px solid rgba(184, 147, 74, 0.48);
+  background: var(--surface-inset);
+  touch-action: none;
+}
+
+.sp-vernier-seg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  clip-path: none;
+  background: rgba(92, 73, 40, 0.28);
+  transition: background-color 120ms ease;
+}
+
+.sp-vernier-seg::before { display: none; }
+
+.sp-vernier-seg:hover {
+  background: rgba(224, 190, 114, 0.55);
+}
+
+.sp-vernier-seg.is-lit {
+  background: var(--brass);
+}
+
+.sp-vernier-seg.is-lit:nth-child(n + 8) {
+  background: var(--brass-bright);
+}
+
+.signpost-module[data-running="true"] .sp-vernier-seg.is-lit:nth-child(10) {
+  background: var(--jade);
+}
+
+/* 오버클럭(100% 초과) 구간: 황동-주황빛 */
+.sp-vernier-seg.is-overclock {
+  background: rgba(168, 92, 38, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(224, 128, 52, 0.38);
+}
+
+.sp-vernier-seg.is-overclock:hover {
+  background: rgba(232, 140, 60, 0.6);
+}
+
+.sp-vernier-seg.is-overclock.is-lit,
+.signpost-module[data-running="true"] .sp-vernier-seg.is-overclock.is-lit {
+  background: #e0833a;
+  box-shadow: 0 0 5px rgba(240, 140, 60, 0.55);
+}
+
+.sp-core-pct.is-overclock {
+  color: #f0a458;
+  text-shadow: 0 0 6px rgba(240, 140, 60, 0.5);
+}
+
+.signpost-module[data-overclock="true"] .sp-power-tag {
+  color: #f0a458;
+}
+
+.sp-stud-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.sp-stud-btn {
+  padding: 3px 9px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.sp-stud-btn.is-off:hover {
+  background: var(--crimson);
+  color: #f3c4c0;
+}
+
+.sp-stud-btn.is-manual {
+  margin-left: auto;
+  background: var(--jade);
+  color: #c8f7e3;
+}
+
+.sp-stud-btn.is-manual::before {
+  background: linear-gradient(180deg, #102e24 0%, #061611 100%);
+}
+
+/* Zone 3: Right Arrowhead Tip Outlet (data-port="outlet") */
+.sp-outlet-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.sp-outlet-readout {
+  width: 100%;
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  padding: 4px 6px;
+}
+
+.sp-outlet-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sp-out-rate {
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  font-weight: 800;
+  color: #8ee0be;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sp-out-name {
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.sp-power-tag {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--brass-bright);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Jade Triangular Outlet Tip Pin anchored right at the ▶ arrowhead vertex */
+.sp-outlet-tip-pin {
+  position: absolute;
+  right: -28px;
+  top: 50%;
+  width: 10px;
+  height: 12px;
+  transform: translateY(-50%);
+  background: var(--jade);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  pointer-events: none;
+}
+
+.signpost-module[data-running="false"] .sp-outlet-tip-pin {
+  background: rgba(78, 168, 133, 0.55);
+}
+
+/* =========================================================================
+   5. Locked Recipes Compact Footer
+   ========================================================================= */
+.rf-locked-strip {
+  border-top: 1px dashed rgba(184, 147, 74, 0.34);
+  padding-top: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.rf-locked-title {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-sub);
+  letter-spacing: 0.04em;
+}
+
+.rf-locked-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+}
+
+.rf-locked-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  padding: 5px 9px;
+  border: 1px dashed rgba(184, 147, 74, 0.32);
+  background: rgba(4, 10, 12, 0.7);
+  opacity: 0.78;
+}
+
+.rf-locked-chip strong { font-size: var(--fs-body); color: var(--text-sub); }
+.rf-locked-chip small { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-dim); margin-left: auto; }

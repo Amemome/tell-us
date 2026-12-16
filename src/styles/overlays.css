@@ -1,0 +1,349 @@
+/* Bottom Brass Instrument Dock, Observatory Sheets & Responsive Breakpoints */
+.system-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 20px);
+  padding: 6px 14px;
+  border: 1px solid var(--brass);
+  outline: 1px solid rgba(184, 147, 74, 0.28);
+  outline-offset: -4px;
+  border-bottom: 2px solid var(--brass-bright);
+  background: linear-gradient(180deg, #0c1b20 0%, #050c0e 100%);
+}
+
+.dock-caption {
+  padding: 0 10px 0 4px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--brass);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  border-right: 1px solid var(--brass-dim);
+}
+
+.dock-actions { display: flex; align-items: center; gap: 5px; }
+
+.dock-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 14px;
+  border: 1px solid var(--brass-dim);
+  background: linear-gradient(180deg, #0f2127 0%, #071215 100%);
+  color: var(--text-main);
+  font-size: var(--fs-control);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dock-btn:hover {
+  border-color: var(--brass-bright);
+  background: linear-gradient(180deg, #163038 0%, #0b1b20 100%);
+}
+.dock-btn.active {
+  border-color: var(--brass-bright);
+  outline: 1px solid rgba(224, 190, 114, 0.35);
+  outline-offset: -3px;
+  background: linear-gradient(180deg, #271e0f 0%, #141008 100%);
+  color: #f6ead0;
+}
+.dock-icon { font-size: 0.9rem; color: var(--brass); }
+.dock-btn.active .dock-icon { color: var(--brass-bright); }
+
+.dock-dot {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: var(--jade);
+}
+
+.system-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(3, 8, 10, 0.86);
+}
+
+.system-sheet-backdrop[hidden] { display: none; }
+
+.system-sheet {
+  width: min(940px, 100%);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: var(--surface);
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--brass);
+  background: var(--surface-elevated);
+}
+
+.sheet-heading-group h2 { font-size: var(--fs-title); margin: 0 0 2px; }
+.sheet-subtitle { margin: 0; font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-sub); }
+
+.sheet-close-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sheet-body {
+  padding: 16px 20px 24px;
+  overflow-y: auto;
+  display: grid;
+  gap: 13px;
+}
+
+.sheet-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--brass-dim);
+  border-left: 3px solid var(--brass);
+  background: var(--surface-inset);
+  font-size: var(--fs-body);
+}
+
+.sheet-summary-strip b { font-family: var(--font-mono); color: var(--brass-bright); margin-left: 4px; }
+
+.sheet-section-label {
+  margin: 4px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--brass-bright);
+  font-size: var(--fs-control);
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: 0.04em;
+}
+
+.hero-action-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 18px;
+  border: 1px solid var(--brass);
+  outline: 1px solid rgba(184, 147, 74, 0.25);
+  outline-offset: -4px;
+  background: var(--surface-elevated);
+}
+
+.hero-action-card.is-complete {
+  border-color: var(--jade);
+  background: #091d17;
+}
+.hero-copy { flex: 1 1 300px; display: grid; gap: 6px; }
+.hero-copy h3 { margin: 0; font-size: var(--fs-title); color: var(--text-main); }
+.hero-btn { min-height: 46px; padding: 10px 20px; font-size: var(--fs-control); }
+
+.encounter-banner {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--brass-dim);
+  border-left: 3px solid var(--brass-bright);
+  background: var(--surface-inset);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  line-height: 1.48;
+}
+
+/* Responsive & Mobile Layout (Relax 100dvh lock on narrow screens) */
+@media (max-width: 1020px) {
+  html,
+  body,
+  #app {
+    height: auto;
+    overflow: visible;
+  }
+
+  #app {
+    display: block;
+  }
+
+  .cockpit-topbar {
+    height: auto;
+    min-height: 52px;
+    grid-template-columns: 1fr auto;
+    row-gap: 6px;
+  }
+
+  .cockpit-main {
+    container-type: normal;
+    height: auto;
+    overflow: visible;
+    padding-bottom: 48px;
+  }
+
+  .cockpit-deck {
+    height: auto;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .astrolabe-master-chassis,
+  .chassis-nadir-bridge { display: none; }
+  .chassis-zenith-bridge {
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+    width: 100%;
+  }
+  .vp-meridian-assembly {
+    width: min(100%, 640px);
+  }
+  .astrolabe-left-wing,
+  .astrolabe-right-wing,
+  .cockpit-deck.is-refining-mode .astrolabe-left-wing,
+  .cockpit-deck.is-refining-mode .astrolabe-right-wing {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    transform: none;
+    width: 100%;
+    height: auto;
+    max-height: none;
+  }
+  .observatory-stage-panel,
+  .observatory-stage-panel.is-refining-mode {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
+    pointer-events: auto;
+  }
+  .astrolabe-viewport-stage { height: auto; overflow: visible; padding: 12px 0; }
+  .vp-ocular-cluster {
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+    margin: 0 auto;
+    --r-outer: min(44vw, 240px);
+    --r-core: min(40vw, 210px);
+    --d-core: calc(var(--r-core) * 2);
+    --d-radar: 140px;
+  }
+  .obs-contact-track { max-height: 220px; }
+
+  .tech-shutter-clip {
+    position: fixed;
+    top: 64px;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+  }
+}
+
+@media (max-width: 720px) {
+  .cockpit-topbar {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .cockpit-main {
+    width: calc(100% - 14px);
+    padding-bottom: 64px;
+  }
+
+  .radar-scope-wrap { margin: 0 auto; }
+  .radar-gear-wing { display: none; }
+  .mobile-tree-strip { display: flex; }
+
+  .micrometer-readout {
+    height: auto;
+  }
+
+  .micro-row-body {
+    grid-template-columns: 1fr;
+    padding: 6px 10px 8px;
+  }
+
+  .micro-right {
+    justify-content: stretch;
+  }
+
+  .micro-latch-btn,
+  .hero-btn {
+    width: 100%;
+    min-height: 44px;
+    font-size: var(--fs-control);
+  }
+
+  .system-dock {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    padding: 6px 8px;
+  }
+
+  .dock-caption { display: none; }
+
+  .dock-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .dock-btn {
+    flex-direction: column;
+    gap: 2px;
+    min-height: 50px;
+    padding: 6px 4px;
+    font-size: var(--fs-micro);
+  }
+
+  .dock-icon { font-size: 1rem; }
+
+  .system-sheet-backdrop { align-items: flex-end; padding: 0; }
+
+  .system-sheet {
+    width: 100%;
+    max-height: 86vh;
+    border-bottom: none;
+  }
+
+  .sheet-body {
+    padding: 14px 14px max(24px, env(safe-area-inset-bottom));
+  }
+}

@@ -1,0 +1,1238 @@
+/* Tech Tree Dropdown Shutter — Circular Brass Gear Hub + 13 Unique Constellations + 72px Engraved Telemetry Bar */
+
+/* Zero-Scroll Dropdown Shutter (Preserves Topbar & Left Resource Disc) */
+.tech-shutter-clip {
+  position: fixed;
+  top: 64px;
+  bottom: 12px;
+  left: clamp(304px, 24.5vw, 372px);
+  right: 12px;
+  z-index: 25;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tech-shutter-clip.is-open {
+  pointer-events: auto;
+}
+
+.tech-shutter-shell {
+  width: 100%;
+  height: 100%;
+  transform: translateY(-104%);
+  opacity: 0;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+  border: 1px solid var(--brass-bright);
+  outline: 1px solid rgba(224, 190, 114, 0.32);
+  outline-offset: -5px;
+  background-color: #061013;
+  background-image:
+    linear-gradient(135deg, var(--brass-bright) 5px, transparent 5.5px),
+    linear-gradient(225deg, var(--brass-bright) 5px, transparent 5.5px),
+    linear-gradient(45deg, var(--brass-bright) 5px, transparent 5.5px),
+    linear-gradient(315deg, var(--brass-bright) 5px, transparent 5.5px),
+    radial-gradient(circle at 24% 48%, rgba(22, 46, 52, 0.45), transparent 58%);
+  background-size: 10px 10px, 10px 10px, 10px 10px, 10px 10px, 100% 100%;
+  background-position: top left, top right, bottom left, bottom right, center;
+  background-repeat: no-repeat;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.78);
+}
+
+.tech-shutter-clip.is-open .tech-shutter-shell {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.tech-shutter-inner {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 96px;
+  overflow: hidden;
+  padding: 10px 14px 8px;
+  gap: 2px;
+}
+
+/* =========================================================================
+   1. Shutter Header Bar
+   ========================================================================= */
+.shutter-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--brass-dim);
+}
+
+.shutter-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.shutter-glyph {
+  color: var(--brass-bright);
+  font-size: var(--fs-title);
+  line-height: 1;
+}
+
+.shutter-title {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.shutter-breadcrumb {
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--brass-bright);
+  padding-left: 10px;
+  border-left: 1px solid var(--brass-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shutter-count-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--brass);
+  background: var(--brass-wash);
+  color: var(--brass-bright);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.shutter-right-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shutter-close-btn {
+  padding: 6px 14px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-control);
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+/* =========================================================================
+   2. Circular Brass Gear Hub + 13 Unique Constellations SVG Stage
+   ========================================================================= */
+.shutter-constellation-stage {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.constellation-svg-wrap {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tech-constellation-svg {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+/* Circular Brass Gear Wheel & 4-Epoch Hub */
+.gear-hub-rotor {
+  transform-origin: 216px 225px;
+  transition: transform 520ms cubic-bezier(0.22, 1.08, 0.36, 1);
+}
+
+.hub-gear-teeth {
+  fill: #12100a;
+  stroke: var(--brass);
+  stroke-width: 1.3;
+}
+
+.hub-gear-collar {
+  fill: none;
+  stroke: rgba(224, 190, 114, 0.45);
+  stroke-width: 1;
+}
+
+.gear-degree-tick {
+  stroke: rgba(184, 147, 74, 0.42);
+  stroke-width: 0.9;
+}
+
+.gear-degree-tick.is-major {
+  stroke: rgba(224, 190, 114, 0.85);
+  stroke-width: 1.3;
+}
+
+.hub-outer-bezel {
+  fill: none;
+  stroke: var(--brass-bright);
+  stroke-width: 1.5;
+}
+
+.hub-inner-bezel {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1.2;
+}
+
+.hub-axis-hair {
+  stroke: rgba(184, 147, 74, 0.3);
+  stroke-width: 0.8;
+}
+
+/* 4 Circular Epoch Sectors */
+.epoch-sector {
+  cursor: pointer;
+}
+
+.epoch-sector-bg {
+  fill: #071317;
+  transition: fill 160ms ease;
+}
+
+.epoch-sector-hair {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.22);
+  stroke-width: 0.75;
+}
+
+.epoch-sector-frame {
+  fill: none;
+  stroke: var(--brass-dim);
+  stroke-width: 1.1;
+  transition: stroke 160ms ease;
+}
+
+.epoch-sector-roman {
+  fill: var(--brass);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.epoch-sector-name {
+  fill: var(--text-main);
+  font-size: 15px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.epoch-sector-sub {
+  fill: var(--text-sub);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.epoch-lock-icon {
+  display: none;
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.epoch-sector[data-epoch-state="locked"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.epoch-sector[data-epoch-state="locked"] .epoch-lock-icon {
+  display: inline;
+}
+
+.epoch-sector[data-epoch-state="unlocked"]:hover .epoch-sector-bg {
+  fill: #0f242b;
+}
+
+.epoch-sector[data-epoch-state="unlocked"]:hover .epoch-sector-frame {
+  stroke: var(--brass-bright);
+}
+
+.epoch-sector.selected .epoch-sector-bg {
+  fill: #241c0d;
+}
+
+.epoch-sector.selected .epoch-sector-frame {
+  stroke: var(--brass-bright);
+  stroke-width: 1.8;
+}
+
+.epoch-sector.selected .epoch-sector-roman {
+  fill: #fff3d2;
+}
+
+.epoch-sector.has-upgrade .epoch-sector-hair {
+  stroke: rgba(78, 168, 133, 0.72);
+}
+
+/* Rotating Central Brass Compass Needle & Circular Pivot */
+.hub-needle-group {
+  transform-origin: 216px 225px;
+  transition: transform 420ms cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+
+.hub-needle-tail {
+  fill: var(--brass-dim);
+  stroke: var(--brass);
+  stroke-width: 0.75;
+}
+
+.hub-needle-blade {
+  fill: url(#techNeedleGrad);
+  stroke: #5c4928;
+  stroke-width: 0.75;
+}
+
+.hub-needle-spine {
+  stroke: #fff4d4;
+  stroke-width: 0.7;
+}
+
+.hub-pivot-outer {
+  fill: #050c0e;
+  stroke: var(--brass-bright);
+  stroke-width: 1.7;
+}
+
+.hub-pivot-inner {
+  fill: #0a181c;
+  stroke: rgba(184, 147, 74, 0.55);
+  stroke-width: 0.9;
+}
+
+.hub-pivot-val {
+  fill: var(--brass-bright);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* Outer Concentric Tree Fan Arc */
+.hub-back-arc {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.2);
+  stroke-width: 1;
+  stroke-dasharray: 5 8;
+}
+
+.fan-rim-outer {
+  fill: none;
+  stroke: var(--brass-bright);
+  stroke-width: 1.5;
+}
+
+.fan-rim-inner {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.45);
+  stroke-width: 0.9;
+}
+
+.arc-degree-tick {
+  stroke: rgba(184, 147, 74, 0.36);
+  stroke-width: 0.85;
+}
+
+.arc-degree-tick.is-major {
+  stroke: var(--brass-bright);
+  stroke-width: 1.2;
+}
+
+.tree-arc-wedge {
+  cursor: pointer;
+}
+
+.wedge-bg {
+  fill: #081519;
+  transition: fill 160ms ease;
+}
+
+.wedge-inner-hair {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.2);
+  stroke-width: 0.75;
+}
+
+.wedge-frame {
+  fill: none;
+  stroke: var(--brass-dim);
+  stroke-width: 1.1;
+  transition: stroke 160ms ease;
+}
+
+.tree-arc-wedge:hover .wedge-bg {
+  fill: #11262d;
+}
+
+.tree-arc-wedge:hover .wedge-frame {
+  stroke: var(--brass);
+}
+
+.tree-arc-wedge.selected .wedge-bg {
+  fill: #261e0f;
+}
+
+.tree-arc-wedge.selected .wedge-frame {
+  stroke: var(--brass-bright);
+  stroke-width: 1.85;
+}
+
+.wedge-ready-dot {
+  fill: transparent;
+  transition: fill 180ms ease;
+}
+
+.tree-arc-wedge.has-upgrade .wedge-ready-dot {
+  fill: var(--jade);
+}
+
+.wedge-name-txt {
+  fill: var(--text-main);
+  font-size: 15px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.wedge-fill-txt {
+  fill: var(--text-sub);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.tree-arc-wedge.selected .wedge-name-txt {
+  fill: #fff6dc;
+}
+
+.tree-arc-wedge.selected .wedge-fill-txt {
+  fill: var(--brass-bright);
+}
+
+/* =========================================================================
+   3. Right Dark Astronomical Star Chart Canvas & 13 Layouts
+   ========================================================================= */
+.const-canvas-bg {
+  fill: rgba(4, 10, 12, 0.72);
+  stroke: rgba(184, 147, 74, 0.2);
+  stroke-width: 1;
+}
+
+.chart-bg-arc {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.12);
+  stroke-width: 0.9;
+  stroke-dasharray: 4 10;
+}
+
+.chart-equator {
+  stroke: rgba(184, 147, 74, 0.16);
+  stroke-width: 0.8;
+  stroke-dasharray: 3 7;
+}
+
+.bg-star-dot {
+  fill: #ede6d6;
+}
+
+.conduit-beam {
+  fill: none;
+  stroke: rgba(224, 190, 114, 0.55);
+  stroke-width: 1.3;
+  stroke-dasharray: 4 4;
+}
+
+.conduit-anchor {
+  fill: var(--brass-bright);
+  stroke: #050c0e;
+  stroke-width: 1;
+}
+
+.const-canvas-header {
+  fill: var(--brass-bright);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.const-silhouette-guide {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.2);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+
+/* 3-State Constellation Progression Edges: Researched (#e0be72) | Next (#4ea885 dashed) | Locked (#5c4928) */
+.const-edge {
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke 200ms ease, stroke-width 200ms ease;
+}
+
+.const-edge[data-edge-state="locked"] {
+  stroke: #5c4928;
+  stroke-width: 1.15;
+  opacity: 0.65;
+}
+
+.const-edge[data-edge-state="next"] {
+  stroke: #4ea885;
+  stroke-width: 1.9;
+  stroke-dasharray: 6 4;
+  animation: const-edge-dash 1.6s linear infinite;
+}
+
+.const-edge[data-edge-state="researched"] {
+  stroke: #e0be72;
+  stroke-width: 2.3;
+}
+
+@keyframes const-edge-dash {
+  from { stroke-dashoffset: 20; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* Starlight Nodes */
+.star-node {
+  cursor: pointer;
+}
+
+.star-halo {
+  fill: rgba(184, 147, 74, 0.06);
+  stroke: none;
+  transition: fill 180ms ease;
+}
+
+.star-sparkle {
+  fill: #102026;
+  stroke: #5c4928;
+  stroke-width: 1.25;
+  transition: fill 180ms ease, stroke 180ms ease, transform 180ms ease;
+}
+
+.star-core {
+  fill: #071215;
+  stroke: #5c4928;
+  stroke-width: 0.9;
+}
+
+.star-pip {
+  fill: var(--brass-dim);
+  pointer-events: none;
+  transition: fill 180ms ease;
+}
+
+.star-name {
+  fill: var(--text-sub);
+  font-size: 14px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.star-lv {
+  fill: var(--brass-bright);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+/* Star Node States */
+.star-node[data-state="locked"] {
+  opacity: 0.56;
+}
+
+.star-node[data-state="unlocked"] .star-sparkle {
+  fill: #12242a;
+  stroke: var(--brass);
+}
+
+.star-node[data-state="unlocked"] .star-pip {
+  fill: var(--brass);
+}
+
+.star-node[data-state="ready"] .star-halo {
+  fill: rgba(78, 168, 133, 0.18);
+}
+
+.star-node[data-state="ready"] .star-sparkle {
+  fill: #14362b;
+  stroke: #4ea885;
+  stroke-width: 1.65;
+  animation: star-twinkle 1.8s ease-in-out infinite alternate;
+}
+
+.star-node[data-state="ready"] .star-pip {
+  fill: #7de2b9;
+}
+
+.star-node[data-state="ready"] .star-name {
+  fill: #b9f1d8;
+}
+
+.star-node[data-state="filled"] .star-halo {
+  fill: rgba(224, 190, 114, 0.16);
+}
+
+.star-node[data-state="filled"] .star-sparkle {
+  fill: #312511;
+  stroke: #e0be72;
+  stroke-width: 1.6;
+}
+
+.star-node[data-state="filled"] .star-pip {
+  fill: #f6e1a4;
+}
+
+.star-node[data-state="filled"] .star-name {
+  fill: #f6eedc;
+}
+
+.star-node[data-state="milestone"] .star-sparkle {
+  fill: #453314;
+  stroke: #f6e1a4;
+  stroke-width: 1.9;
+}
+
+.star-node[data-state="milestone"] .star-pip {
+  fill: #fff7df;
+}
+
+.star-node:hover .star-sparkle {
+  stroke: #fff3d2;
+}
+
+@keyframes star-twinkle {
+  from { opacity: 0.78; }
+  to { opacity: 1; }
+}
+
+/* Rotating Brass Crosshair Reticle (Visible on Selected Star) */
+.star-reticle-spin {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.star-node.is-selected .star-reticle-spin,
+.const-sub-node.is-selected .star-reticle-spin {
+  opacity: 1;
+  animation: reticle-spin-cw 14s linear infinite;
+}
+
+@keyframes reticle-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.reticle-ring {
+  fill: none;
+  stroke: var(--brass-bright);
+  stroke-width: 1.15;
+}
+
+.reticle-tick {
+  stroke: var(--brass-bright);
+  stroke-width: 1.3;
+}
+
+/* 7 Cosmic Constants Sub-Orbit */
+.const-sub-kicker {
+  fill: var(--brass);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.const-sub-node {
+  cursor: pointer;
+}
+
+.const-sub-ring {
+  fill: #081418;
+  stroke: var(--brass-dim);
+  stroke-width: 1.2;
+}
+
+.const-sub-core {
+  fill: #050c0e;
+  stroke: rgba(184, 147, 74, 0.45);
+  stroke-width: 0.9;
+}
+
+.const-sub-sym {
+  fill: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.const-sub-lv {
+  fill: var(--text-sub);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.const-sub-node[data-state="locked"] { opacity: 0.45; }
+.const-sub-node[data-state="ready"] .const-sub-ring { stroke: var(--jade); stroke-width: 1.6; }
+.const-sub-node[data-state="filled"] .const-sub-ring { stroke: var(--brass-bright); stroke-width: 1.6; }
+
+/* =========================================================================
+   4. Engraved Horizon Telemetry (Borderless Astrolabe Integration, Zero Scroll)
+   ========================================================================= */
+.micrometer-host {
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.micrometer-readout {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: linear-gradient(
+    180deg,
+    rgba(5, 12, 14, 0) 0%,
+    rgba(7, 18, 21, 0.88) 28%,
+    rgba(7, 18, 21, 0.96) 100%
+  );
+  overflow: hidden;
+}
+
+/* Fading 1px Brushed-Brass Horizon Hairline + Micrometer Tick Marks + Center Diamond Pin */
+.horizon-rule {
+  position: relative;
+  width: 100%;
+  height: 12px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.horizon-rule::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(184, 147, 74, 0.35) 14%,
+    rgba(224, 190, 114, 0.88) 50%,
+    rgba(184, 147, 74, 0.35) 86%,
+    transparent 100%
+  );
+}
+
+.micrometer-readout.is-ready .horizon-rule::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(78, 168, 133, 0.36) 14%,
+    rgba(78, 168, 133, 0.9) 50%,
+    rgba(78, 168, 133, 0.36) 86%,
+    transparent 100%
+  );
+}
+
+.horizon-ticks {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 2px;
+  height: 6px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(224, 190, 114, 0.42) 0 1px,
+    transparent 1px 14px
+  );
+  mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+}
+
+.horizon-diamond {
+  position: relative;
+  z-index: 1;
+  padding: 0 6px;
+  background: #061013;
+  color: var(--brass-bright);
+  font-size: 0.62rem;
+  line-height: 1;
+}
+
+.micrometer-readout.is-ready .horizon-diamond {
+  color: var(--jade);
+}
+
+.micro-row-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.15fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 10px 6px;
+}
+
+.micro-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.micro-emblem {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+}
+
+.micro-emblem-svg {
+  width: 38px;
+  height: 38px;
+  display: block;
+}
+
+.emblem-outer {
+  fill: rgba(5, 12, 14, 0.85);
+  stroke: var(--brass);
+  stroke-width: 1.2;
+}
+
+.emblem-inner {
+  fill: none;
+  stroke: rgba(224, 190, 114, 0.38);
+  stroke-width: 0.85;
+}
+
+.emblem-star {
+  fill: rgba(224, 190, 114, 0.16);
+  stroke: var(--brass-bright);
+  stroke-width: 1.1;
+}
+
+.emblem-pip {
+  fill: var(--brass-bright);
+}
+
+.micrometer-readout.is-ready .emblem-outer,
+.micrometer-readout.is-ready .emblem-star {
+  stroke: var(--jade);
+}
+
+.micrometer-readout.is-ready .emblem-pip {
+  fill: var(--jade);
+}
+
+.micro-emblem.is-const {
+  border-radius: 50%;
+  border: 1.3px solid var(--brass);
+  background: rgba(5, 12, 14, 0.85);
+  font-family: var(--font-mono);
+}
+
+.micro-emblem.is-const strong {
+  font-size: var(--fs-readout);
+  color: var(--brass-bright);
+  line-height: 1;
+}
+
+.micro-copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.micro-title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.micro-title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.1;
+}
+
+.level-pill {
+  padding: 1px 7px;
+  border-bottom: 1px solid var(--brass-dim);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+.level-pill.has-level {
+  border-bottom-color: var(--brass-bright);
+  color: var(--brass-bright);
+}
+
+.micro-hull-tag,
+.micro-bonus-tag {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--jade);
+  white-space: nowrap;
+}
+
+.micro-desc {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+
+.micro-center {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chip-row,
+.gate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+}
+
+/* Borderless Engraved Resource Cost Items with Shared Geometric Brass SVG Icons */
+.cost-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 2px;
+  border: none;
+  border-bottom: 1px solid rgba(184, 147, 74, 0.28);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+
+.cost-tick {
+  width: 2.5px;
+  height: 16px;
+  flex: 0 0 2.5px;
+  background: var(--brass-dim);
+}
+
+.cost-res-svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: var(--brass-bright);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.chip-name {
+  font-family: inherit;
+  color: var(--text-sub);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.chip-nums {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: var(--fs-control);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip-have {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.chip-sep {
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+}
+
+.chip-need {
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.cost-chip[data-met="true"] {
+  border-bottom-color: rgba(78, 168, 133, 0.55);
+}
+
+.cost-chip[data-met="true"] .cost-tick {
+  background: var(--jade);
+}
+
+.cost-chip[data-met="true"] .cost-res-svg {
+  color: var(--brass-bright);
+}
+
+.cost-chip[data-met="true"] .chip-have {
+  color: var(--text-main);
+}
+
+.cost-chip[data-met="true"] .chip-need {
+  color: #a9e4cb;
+}
+
+.cost-chip[data-met="false"] {
+  border-bottom-color: rgba(201, 84, 77, 0.5);
+}
+
+.cost-chip[data-met="false"] .cost-tick {
+  background: var(--crimson);
+}
+
+.cost-chip[data-met="false"] .cost-res-svg {
+  color: rgba(201, 84, 77, 0.85);
+}
+
+.cost-chip[data-met="false"] .chip-have {
+  color: var(--crimson);
+}
+
+.cost-chip[data-met="false"] .chip-need {
+  color: var(--text-sub);
+}
+
+.gate-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--brass-dim);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.gate-chip[data-met="true"] {
+  border-bottom-color: var(--jade);
+  color: #a9e4cb;
+}
+
+.gate-chip[data-met="false"] {
+  border-bottom-color: rgba(201, 84, 77, 0.65);
+  color: #e6a8a3;
+}
+
+.micro-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.micro-steppers {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.micro-step-btn {
+  padding: 7px 10px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-control);
+}
+
+/* Brushed Brass Double-Hairline Astrolabe Latch Button ([ ◇ 연구 개방 ◇ ] / [ ◇ 단계 강화 ◇ ] / [ 잠김 ]) */
+.micro-latch-btn {
+  position: relative;
+  min-width: 152px;
+  min-height: 44px;
+  padding: 8px 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  clip-path: none;
+  border: 1px solid var(--brass);
+  outline: 1px solid rgba(224, 190, 114, 0.34);
+  outline-offset: -4px;
+  background: linear-gradient(180deg, rgba(24, 34, 32, 0.92) 0%, rgba(10, 18, 20, 0.96) 100%);
+  color: var(--text-main);
+  font-size: var(--fs-control);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  transition: border-color 160ms ease, outline-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.micro-latch-btn::before {
+  display: none;
+}
+
+.micro-latch-btn .latch-pilot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brass-dim);
+  border: 1px solid rgba(224, 190, 114, 0.45);
+  flex: 0 0 6px;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.micro-latch-btn .latch-dia {
+  color: var(--brass);
+  font-size: var(--fs-micro);
+  line-height: 1;
+}
+
+.micro-latch-btn .latch-text {
+  line-height: 1;
+}
+
+.micro-latch-btn.is-ready:not(:disabled) {
+  border-color: var(--jade);
+  outline-color: rgba(78, 168, 133, 0.48);
+  background: linear-gradient(180deg, rgba(16, 46, 38, 0.94) 0%, rgba(7, 22, 18, 0.98) 100%);
+  color: #e6fff3;
+}
+
+.micro-latch-btn.is-ready:not(:disabled) .latch-pilot {
+  background: var(--jade);
+  border-color: #a8f0d2;
+}
+
+.micro-latch-btn.is-ready:not(:disabled) .latch-dia {
+  color: var(--brass-bright);
+}
+
+.micro-latch-btn:hover:not(:disabled) {
+  border-color: var(--brass-bright);
+  outline-color: rgba(224, 190, 114, 0.62);
+  background: linear-gradient(180deg, rgba(44, 34, 16, 0.94) 0%, rgba(18, 14, 8, 0.98) 100%);
+  color: #fff6dc;
+}
+
+.micro-latch-btn:disabled {
+  opacity: 0.48;
+  border-color: var(--brass-dim);
+  outline-color: rgba(92, 73, 40, 0.35);
+}
+
+/* Mobile Strip Fallback */
+.mobile-tree-strip {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding-top: 6px;
+}
+
+.mobile-epoch-row,
+.mobile-tree-row,
+.mobile-stage-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mobile-epoch-pill,
+.mobile-tree-pill,
+.mobile-stage-pill {
+  padding: 5px 10px;
+  font-size: var(--fs-micro);
+}
+
+.mobile-epoch-pill.selected,
+.mobile-tree-pill.selected,
+.mobile-stage-pill.selected {
+  background: var(--brass-bright);
+  color: #fff6dc;
+}
+
+/* Starn On-Site 1-Time Shell Break Lever (used in radarPanel.ts) */
+.starn-break-btn {
+  width: 100%;
+  padding: 10px 14px;
+  background: var(--brass-bright);
+  color: #fdf2d6;
+  font-size: var(--fs-control);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.starn-break-btn::before {
+  background: linear-gradient(180deg, #322410 0%, #171108 100%);
+}
+
+.starn-break-btn:hover:not(:disabled)::before {
+  background: linear-gradient(180deg, #423015 0%, #20170a 100%);
+}
+
+.starn-break-btn[hidden] { display: none; }

@@ -1,0 +1,702 @@
+/* Center Core Ocular (R_core = 0.56 * R_outer) + 7:30 Manual Helm + 4:30 Radar Scope (R_outer * 0.34)
+   All strictly centered on (cx, cy) and contained 100% inside R_outer with ZERO bottom clipping */
+
+.observatory-stage-panel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Closed-Loop Refining Mode: Confined strictly to Center Observatory Aperture between Left & Right Rotary Wings */
+.observatory-stage-panel.is-refining-mode {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: clamp(276px, 22vw, 348px);
+  right: clamp(276px, 22vw, 348px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  overflow: visible;
+  pointer-events: auto;
+  z-index: 6;
+}
+
+.astrolabe-viewport-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* =========================================================================
+   1. Enlarged Central 3D Ocular Core (O): Centered at (50%, var(--cy))
+      Top ~6.5% tucks seamlessly beneath .cockpit-topbar (z-index: 32)
+   ========================================================================= */
+.vp-ocular-cluster {
+  position: absolute;
+  left: 50%;
+  top: var(--cy);
+  transform: translate(-50%, -50%);
+  width: var(--d-core);
+  height: var(--d-core);
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.vp-circle-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.viewport-container {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 81.74%;
+  height: 81.74%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--surface-inset);
+  z-index: 1;
+}
+
+.viewport-container canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.viewport-astrolabe-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+  overflow: visible;
+}
+
+.vp-bezel-outer { fill: none; stroke: var(--brass-bright); stroke-width: 1.65; }
+.vp-bezel-mid { fill: none; stroke: rgba(184, 147, 74, 0.52); stroke-width: 0.95; }
+.vp-bezel-inner { fill: none; stroke: var(--brass); stroke-width: 1.5; }
+.vp-tick-major { stroke: var(--brass-bright); stroke-width: 1.35; }
+.vp-tick-minor { stroke: rgba(184, 147, 74, 0.4); stroke-width: 0.8; }
+.vp-compass-spear { fill: var(--brass-bright); stroke: #3f3118; stroke-width: 0.8; }
+.vp-orbit-ring { fill: none; stroke: rgba(184, 147, 74, 0.48); stroke-width: 1.1; }
+.vp-orbit-ring-inner { fill: none; stroke: rgba(78, 168, 133, 0.38); stroke-width: 0.95; }
+.vp-orbit-node { fill: var(--brass-bright); stroke: #050c0e; stroke-width: 1; }
+.vp-orbit-gem { fill: var(--jade); }
+
+.astro-orbit-cw {
+  transform-origin: 230px 230px;
+  animation: astrolabe-spin-cw 96s linear infinite;
+}
+
+.astro-orbit-ccw {
+  transform-origin: 230px 230px;
+  animation: astrolabe-spin-ccw 140s linear infinite;
+}
+
+@keyframes astrolabe-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes astrolabe-spin-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+/* =========================================================================
+   2. Upper Meridian Vernier Telemetry Assembly (Zero border-radius / Zero Web Pills)
+      Curved Vernier Scale Collar + Center Chamfered Octagonal Sector Medallion + 45° Leader Wings
+   ========================================================================= */
+.vp-crown-status {
+  padding: 1px 12px 2px;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid rgba(224, 190, 114, 0.48);
+  background: linear-gradient(90deg, transparent 0%, rgba(6, 15, 18, 0.82) 24%, rgba(6, 15, 18, 0.82) 76%, transparent 100%);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--brass-bright);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.vp-meridian-assembly {
+  position: relative;
+  width: min(calc(var(--d-core) * 0.94), 680px);
+  min-height: 92px;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+.ocular-top-vernier-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 0;
+}
+
+.vernier-meridian-caret {
+  fill: var(--brass-bright);
+  stroke: #050c0e;
+  stroke-width: 0.8;
+}
+
+.vernier-leader-line {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1.25;
+}
+
+.vernier-end-tick {
+  stroke: var(--brass-bright);
+  stroke-width: 1.5;
+}
+
+.vernier-base-ticks {
+  stroke: rgba(224, 190, 114, 0.36);
+  stroke-width: 2.5;
+  stroke-dasharray: 1 11;
+}
+
+.vernier-leader-pin {
+  fill: var(--brass-bright);
+  stroke: #050c0e;
+  stroke-width: 0.7;
+}
+
+/* Symmetric 3-Part Meridian Grid: Left POS Wing | Center Octagonal Sector Medallion | Right HDG Wing */
+.meridian-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 23px 22px 0;
+  pointer-events: none;
+}
+
+.meridian-wing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 15px;
+  min-width: 0;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+}
+
+.meridian-wing.is-left {
+  align-items: flex-start;
+  padding-left: 6px;
+}
+
+.meridian-wing.is-right {
+  align-items: flex-end;
+  padding-right: 6px;
+}
+
+.meridian-wing-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 6px;
+  background: linear-gradient(90deg, rgba(5, 12, 14, 0.84) 0%, rgba(5, 12, 14, 0.56) 100%);
+  border-radius: 0;
+  white-space: nowrap;
+}
+
+.meridian-wing.is-right .meridian-wing-main {
+  background: linear-gradient(270deg, rgba(5, 12, 14, 0.84) 0%, rgba(5, 12, 14, 0.56) 100%);
+}
+
+.wing-pin {
+  color: var(--brass-bright);
+  font-size: 0.62rem;
+  line-height: 1;
+}
+
+.wing-label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--brass);
+}
+
+.vp-xyz,
+.vp-hdg {
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  letter-spacing: 0.01em;
+}
+
+.vp-xyz-stack {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 12px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 0;
+  border: none;
+  border-left: 1.5px solid var(--brass);
+  background: linear-gradient(90deg, rgba(5, 12, 14, 0.82) 0%, rgba(5, 12, 14, 0.36) 100%);
+  white-space: nowrap;
+}
+
+.vp-coord-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.vp-axis {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 800;
+  color: var(--brass-bright);
+}
+
+.meridian-wing-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.wing-origin {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-sub);
+}
+
+.vp-nav-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid var(--brass-dim);
+  background: rgba(5, 12, 14, 0.72);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.vp-nav-tag.is-free {
+  border-bottom-color: var(--jade);
+  color: #a9e4cb;
+}
+
+/* Center Chamfered Octagonal Sector Medallion (45° Chamfered Brass Cartouche, Zero border-radius) */
+.meridian-sector-medallion {
+  position: relative;
+  min-width: 158px;
+  padding: 7px 20px 8px;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  pointer-events: none;
+}
+
+.sector-medallion-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sec-med-bg {
+  fill: rgba(6, 15, 18, 0.9);
+}
+
+.sec-med-outer {
+  fill: none;
+  stroke: var(--brass-bright);
+  stroke-width: 1.5;
+}
+
+.sec-med-inner {
+  fill: none;
+  stroke: rgba(184, 147, 74, 0.42);
+  stroke-width: 0.9;
+}
+
+.sec-med-rivet {
+  fill: var(--brass-bright);
+}
+
+.sector-medallion-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.sector-med-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sector-jade-pip {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: var(--jade);
+  border: 1px solid #b7f1d7;
+}
+
+.sector-med-mult {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--jade);
+  line-height: 1.1;
+}
+
+.sector-med-level {
+  font-family: var(--font-mono);
+  font-size: var(--fs-control);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+}
+
+/* =========================================================================
+   3. 7:30 ~ 8:00 Lower-Left Rim Helm: Xbox Brass 2-Axis Thumbstick + Octagonal [◇ 자유 순항]
+      Positioned along enlarged O's lower-left bezel curve with zero bottom clipping
+   ========================================================================= */
+.vp-bottom-arc-helm {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(
+    calc(-50% - var(--r-core) * 0.62),
+    calc(-50% + var(--r-core) * 0.72)
+  );
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.vp-arc-stick-mount {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.xbox-stick-housing {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  perspective: 240px;
+  background:
+    radial-gradient(circle at 50% 48%, #040a0c 0%, #071215 54%, #112227 80%, #1d2c30 100%);
+  border: 1.5px solid var(--brass);
+  outline: 1px solid rgba(224, 190, 114, 0.42);
+  outline-offset: 2px;
+  box-shadow:
+    inset 0 4px 12px rgba(0, 0, 0, 0.9),
+    0 6px 16px rgba(0, 0, 0, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 140ms ease, outline-color 140ms ease;
+}
+
+.xbox-stick-housing.is-dragging {
+  cursor: grabbing;
+  border-color: var(--brass-bright);
+  outline-color: var(--brass-bright);
+}
+
+.xbox-stick-housing.is-active { border-color: var(--brass-bright); }
+
+.stick-reticle-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.stick-ring-outer { fill: none; stroke: rgba(224, 190, 114, 0.45); stroke-width: 0.9; }
+.stick-ring-inner { fill: none; stroke: rgba(184, 147, 74, 0.28); stroke-width: 0.75; }
+.stick-ring-dash { fill: none; stroke: rgba(184, 147, 74, 0.34); stroke-width: 0.75; }
+.stick-cross-axis { stroke: rgba(184, 147, 74, 0.28); stroke-width: 0.7; }
+.stick-cross-tick { stroke: rgba(224, 190, 114, 0.56); stroke-width: 0.75; }
+.stick-cardinal-mark { fill: rgba(224, 190, 114, 0.75); }
+
+.xbox-stick-glow {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: conic-gradient(
+    from -36deg,
+    transparent 0deg,
+    rgba(224, 190, 114, 0.78) 36deg,
+    transparent 72deg,
+    transparent 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 2px));
+  transition: opacity 100ms ease;
+}
+
+.xbox-stick-stalk {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #1f3136 0%, #050c0e 82%);
+  pointer-events: none;
+  transition: transform 170ms cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+.xbox-stick-cap {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.78);
+  transition: transform 170ms cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+.xbox-stick-housing.is-dragging .xbox-stick-cap,
+.xbox-stick-housing.is-dragging .xbox-stick-stalk { transition: none; }
+
+.xbox-cap-grip {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(
+      from 0deg,
+      rgba(224, 190, 114, 0.24) 0deg 5deg,
+      rgba(12, 10, 6, 0.52) 5deg 10deg
+    ),
+    radial-gradient(circle at 34% 28%, #6d572a 0%, #2b2416 56%, #0c1315 100%);
+  border: 1.5px solid var(--brass);
+}
+
+.xbox-stick-housing.is-active .xbox-cap-grip { border-color: var(--brass-bright); }
+
+.xbox-cap-dish {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 64% 68%, #2e291c 0%, #141e21 56%, #060d0f 100%);
+  border: 1px solid rgba(184, 147, 74, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xbox-cap-core {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--brass);
+  line-height: 1;
+}
+
+.xbox-stick-housing.is-active .xbox-cap-core { color: var(--brass-bright); }
+
+/* Octagonal Medallion [ ◇ 자유 순항 ] Button */
+.helm-free-cruise-btn {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px 9px 13px;
+  background: var(--brass);
+  clip-path: var(--oct-md);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: var(--fs-control);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.7));
+}
+
+.helm-free-cruise-btn::before {
+  inset: 1.6px;
+  clip-path: var(--oct-md);
+  background: linear-gradient(180deg, rgba(16, 35, 41, 0.98) 0%, rgba(6, 15, 18, 0.99) 100%);
+}
+
+.helm-free-cruise-btn:hover:not(:disabled) {
+  background: var(--brass-bright);
+  color: #fff6dc;
+}
+
+.helm-free-cruise-btn:hover:not(:disabled)::before {
+  background: linear-gradient(180deg, #1d3d46 0%, #0b1c22 100%);
+}
+
+.free-cruise-pilot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  transform: rotate(45deg);
+  border: 1.4px solid var(--brass-bright);
+  background: #061013;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.helm-free-cruise-btn.active {
+  background: var(--jade);
+  color: #cdeee0;
+}
+
+.helm-free-cruise-btn.active::before {
+  background: linear-gradient(180deg, rgba(14, 42, 33, 0.98) 0%, rgba(6, 20, 15, 0.99) 100%);
+}
+
+.helm-free-cruise-btn.active .free-cruise-pilot {
+  background: var(--jade);
+  border-color: #b7f1d7;
+}
+
+/* =========================================================================
+   4. Enlarged 4:30 Meshed Circular Finder Radar (Size = min(36cqh, 310px))
+      Centered at 4:30 (+45°) along enlarged O's lower-right rim:
+      dx = +0.58 * R_core, dy = +0.58 * R_core -> stays strictly inside bottom (100dvh - 8px) & Right Wing
+   ========================================================================= */
+.radar-dial-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(
+    calc(-50% + var(--r-core) * 0.58),
+    calc(-50% + var(--r-core) * 0.58)
+  );
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.radar-gear-wing.wing-mesh {
+  position: absolute;
+  top: -5%;
+  left: -5%;
+  width: 34%;
+  height: 29.14%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.radar-gear-svg { width: 100%; height: 100%; overflow: visible; }
+.gear-body { fill: #1a160c; stroke: var(--brass); stroke-width: 1.4; }
+.gear-body-sm { fill: #14120b; stroke: var(--brass-bright); stroke-width: 1.25; }
+.gear-ring { fill: none; stroke: rgba(184, 147, 74, 0.58); stroke-width: 1.1; }
+.gear-spoke { stroke: rgba(184, 147, 74, 0.68); stroke-width: 1.4; }
+.gear-hub { fill: var(--surface-inset); stroke: var(--brass-bright); stroke-width: 1.4; }
+
+.gear-cw { animation: astrolabe-spin-cw 24s linear infinite; }
+.gear-ccw { animation: astrolabe-spin-ccw 16s linear infinite; }
+
+.radar-scope-wrap {
+  position: relative;
+  width: var(--d-radar);
+  height: var(--d-radar);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--brass-bright);
+  outline: 1px solid rgba(224, 190, 114, 0.5);
+  outline-offset: 3px;
+  background: var(--surface-inset);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.8);
+  z-index: 3;
+}
+
+.radar-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  cursor: crosshair;
+}

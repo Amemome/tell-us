@@ -3,7 +3,6 @@ import {
   BackSide,
   BufferAttribute,
   BufferGeometry,
-  Color,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -11,6 +10,7 @@ import {
   LineBasicMaterial,
   Mesh,
   Points,
+  RingGeometry,
   ShaderMaterial,
   SphereGeometry,
   Vector3,
@@ -26,6 +26,8 @@ export class NeutronStarObject extends Group {
   private readonly haloMaterial: ShaderMaterial;
   private readonly jetMaterial: ShaderMaterial;
   private readonly particleMaterial: ShaderMaterial;
+  private readonly accretionDiskMaterial: ShaderMaterial;
+  private readonly pulseWaveMaterial: ShaderMaterial;
 
   constructor() {
     super();
@@ -293,6 +295,78 @@ export class NeutronStarObject extends Group {
     });
 
     magneticAxis.add(new Points(particleGeometry, this.particleMaterial));
+
+    // 7. 적도 강착 원반 (Equatorial Accretion Disk around Neutron Star)
+    this.accretionDiskMaterial = new ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        void main() {
+          vLocalPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vLocalPos;
+        void main() {
+          float r = length(vLocalPos.xy);
+          float t = clamp((r - 0.62) / (1.82 - 0.62), 0.0, 1.0);
+          float angle = atan(vLocalPos.y, vLocalPos.x);
+          float swirl = 0.58 + 0.42 * sin(angle * 4.0 + r * 12.0 - uTime * 5.6);
+          float innerFade = smoothstep(0.0, 0.14, t);
+          float outerFade = pow(1.0 - t, 1.65);
+          vec3 col = mix(vec3(0.84, 0.96, 1.0), vec3(0.18, 0.52, 1.0), smoothstep(0.05, 0.85, t));
+          float alpha = innerFade * outerFade * swirl * 0.78;
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(col * 1.4, clamp(alpha, 0.0, 0.88));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+    const accretionDisk = new Mesh(
+      new RingGeometry(0.62, 1.82, 80, 6),
+      this.accretionDiskMaterial,
+    );
+    accretionDisk.rotation.x = Math.PI / 2;
+    this.spinAxis.add(accretionDisk);
+
+    // 8. 확장 펄스 파동 링 (Pulsar Radio Wave Rings)
+    this.pulseWaveMaterial = new ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        void main() {
+          vLocalPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vLocalPos;
+        void main() {
+          float r = length(vLocalPos.xy);
+          float t = clamp((r - 0.9) / (2.95 - 0.9), 0.0, 1.0);
+          float w1 = exp(-pow((t - fract(uTime * 0.55)) * 12.0, 2.0));
+          float w2 = exp(-pow((t - fract(uTime * 0.55 + 0.5)) * 12.0, 2.0));
+          float wave = (w1 + w2) * (1.0 - t);
+          vec3 col = vec3(0.45, 0.88, 1.0);
+          float alpha = wave * 0.72;
+          if (alpha < 0.015) discard;
+          gl_FragColor = vec4(col * 1.5, clamp(alpha, 0.0, 0.85));
+        }
+      `,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+    const pulseRing = new Mesh(new RingGeometry(0.9, 2.95, 72, 2), this.pulseWaveMaterial);
+    pulseRing.rotation.x = Math.PI / 2;
+    this.add(pulseRing);
   }
 
   update(_dt: number, elapsedTime: number, _camera: Camera): void {
@@ -300,6 +374,8 @@ export class NeutronStarObject extends Group {
     this.haloMaterial.uniforms.uTime.value = elapsedTime;
     this.jetMaterial.uniforms.uTime.value = elapsedTime;
     this.particleMaterial.uniforms.uTime.value = elapsedTime;
+    this.accretionDiskMaterial.uniforms.uTime.value = elapsedTime;
+    this.pulseWaveMaterial.uniforms.uTime.value = elapsedTime;
 
     // 펄서 자전 (초당 약 0.85회전)
     this.spinAxis.rotation.y = elapsedTime * Math.PI * 2 * 0.85;
